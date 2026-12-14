@@ -332,7 +332,7 @@ const ops = {
     requirePerm(c.festival_id, 'collections.verify')
     if (c.status !== 'pending') fail(400, 'bad_request', `Only pending collections can be verified (current: ${c.status})`)
     const donor = db.donors.find((d) => d.id === c.donor_id)!
-    patch('collections', 'collections', c, { status: 'received', verified_by: actor, verified_at: now() })
+    patch('collections', 'collections', c, { status: 'received', verified_by: actor, verified_at: now(), collected_on: now().slice(0, 10) })
     postLedger(c.festival_id, 'credit', c.amount_paise, 'collection', c.id, `COL:${c.id}`, `Chandha from ${donor.full_name}`, c.payment_mode)
     issueReceipt(c.festival_id, 'collection', c.id, donor.full_name, c.amount_paise, c.payment_mode)
   },

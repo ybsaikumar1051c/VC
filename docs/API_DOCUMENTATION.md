@@ -49,7 +49,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | Method | Path | Body / query | Permission |
 |---|---|---|---|
 | GET | `/collections` | `status, payment_mode, donor_id, search, date_from, date_to, page, page_size` | member |
-| POST | `/collections` | `{ donor_id \| new_donor, amount_paise, payment_mode, payment_reference?, collected_on?, notes?, verify_now? }` | `collections.create` (`verify_now` also needs `collections.verify`) |
+| POST | `/collections` | `{ donor_id \| new_donor, amount_paise, payment_mode, payment_reference?, collected_on?, notes?, verify_now? }` | `collections.create` (`verify_now` also needs `collections.verify`). `collected_on` defaults to today (IST); the app doesn't send it. Verifying sets it to the verification date. |
 | GET | `/collections/{id}` | | member |
 | POST | `/collections/{id}/verify` | | `collections.verify`: credit + receipt |
 | POST | `/collections/{id}/reject` | `{ reason }` | `collections.verify` |

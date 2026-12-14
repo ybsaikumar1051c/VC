@@ -3,14 +3,13 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Banknote, Building2, CheckCircle2, Clock, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
+import { Banknote, Building2, CalendarDays, CheckCircle2, Clock, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
 import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { AmountInput } from '@/components/forms/AmountInput'
-import { DateInput } from '@/components/forms/DateInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
@@ -26,7 +25,7 @@ import type { Collection, Donor } from '@/types/collection'
 import type { PaymentMode } from '@/types/user'
 import { newIdempotencyKey } from '@/utils/calculations'
 import { formatINR } from '@/utils/currency'
-import { todayISO } from '@/utils/date'
+import { formatDate, todayISO } from '@/utils/date'
 import { DonorPicker } from './DonorPicker'
 
 export const PAYMENT_MODES: { value: PaymentMode; label: string; icon: typeof Banknote }[] = [
@@ -49,7 +48,6 @@ const schema = z
     amount_paise: z.number({ invalid_type_error: 'Enter the amount' }).int().positive('Amount must be more than zero').max(100_000_000_000, 'Amount is too large'),
     payment_mode: z.enum(['cash', 'upi', 'bank_transfer', 'cheque']),
     payment_reference: z.string().trim().max(80).optional(),
-    collected_on: z.string().refine((d) => d <= todayISO(), 'Date cannot be in the future'),
     notes: z.string().trim().max(500).optional(),
     verify_now: z.boolean(),
   })
@@ -72,7 +70,6 @@ const DEFAULTS: Values = {
   amount_paise: undefined as unknown as number,
   payment_mode: 'cash',
   payment_reference: '',
-  collected_on: todayISO(),
   notes: '',
   verify_now: false,
 }
@@ -124,7 +121,6 @@ export default function AddCollection() {
           amount_paise: v.amount_paise,
           payment_mode: v.payment_mode,
           payment_reference: v.payment_reference || null,
-          collected_on: v.collected_on,
           notes: v.notes || null,
           verify_now: v.verify_now && canVerify,
         },
@@ -137,7 +133,7 @@ export default function AddCollection() {
           description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Pending verification by the treasurer',
         })
         setSavedCount((n) => n + 1)
-        reset({ ...DEFAULTS, payment_mode: v.payment_mode, collected_on: v.collected_on, verify_now: v.verify_now })
+        reset({ ...DEFAULTS, payment_mode: v.payment_mode, verify_now: v.verify_now })
         setIdemKey(newIdempotencyKey())
         window.scrollTo({ top: 0, behavior: 'smooth' })
         return
@@ -319,11 +315,6 @@ export default function AddCollection() {
                     )}
                   </AnimatePresence>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Collected on" required error={errors.collected_on?.message}>
-                      <DateInput max={todayISO()} {...register('collected_on')} invalid={!!errors.collected_on} />
-                    </Field>
-                  </div>
                   <Field label="Notes">
                     <Textarea placeholder="Optional — e.g. pledged ₹5,000, paid half" {...register('notes')} />
                   </Field>
@@ -372,6 +363,10 @@ export default function AddCollection() {
                         : watch('verify_now')
                           ? 'Money is in hand: posts to the ledger and issues a receipt now.'
                           : 'Not checked yet: the treasurer verifies it later from Chandha → Pending.'}
+                    </p>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {canVerify && watch('verify_now') ? `Date recorded automatically: ${formatDate(todayISO())}` : 'Date recorded automatically when it is marked collected'}
                     </p>
                   </Field>
                   <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting && submitMode.current === 'done'} disabled={formState.isSubmitting} onClick={() => (submitMode.current = 'done')}>

@@ -51,7 +51,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 |---|---|---|
 | `create_festival` | first user, then admin | Festival + admin membership + categories + opening credit |
 | `activate_festival` | `settings.manage` | Switches the active festival |
-| `verify_collection` | `collections.verify` | pending → received, credit, receipt |
+| `verify_collection` | `collections.verify` | pending → received, sets `collected_on` to the verification date (IST), credit, receipt |
 | `reject_collection` | `collections.verify` | pending → rejected (reason required) |
 | `close_auction` / `cancel_auction` | `auctions.manage` | Picks the highest bid / cancels |
 | `record_auction_payment` | `collections.verify` | closed → paid, credit, receipt |

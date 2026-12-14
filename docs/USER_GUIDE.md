@@ -17,8 +17,10 @@ Admins can adjust what treasurers and members may do under **Committee → Permi
 ## Chandha (donations)
 
 1. Tap **Record Chandha**. Pick the donor (or add a new one with name, phone and area), enter the amount, and choose cash, UPI, bank transfer or cheque. For UPI or bank transfers, add the transaction ID.
-2. The collection is saved as **Pending**. It doesn't count in the balance yet.
-3. Once the treasurer has the money (cash handed over, or the UPI credit seen in the bank app), they open it and tap **Verify**. It becomes **Received**, a receipt number is issued, and the amount enters the ledger.
+2. Choose the **Status**. Pick **Collected** if the money is already in the treasurer's hand; it enters the ledger and gets a receipt straight away (only the treasurer and admin can pick this). Otherwise pick **Pending**: it doesn't count in the balance yet. **Save & add another** keeps the form open for the next donor.
+3. Once the treasurer has the money (cash handed over, or the UPI credit seen in the bank app), they open the pending entry and tap **Verify**. It becomes **Received**, a receipt number is issued, and the amount enters the ledger.
+
+You don't enter a date. The app records it for you: the day the entry is saved as Collected, or the day a pending entry is verified.
 4. Tap **Receipt** to download a PDF for the donor.
 
 If an entry was wrong, the treasurer **rejects** it (when still pending) or **reverses** it in the Ledger (when already received). Nothing is ever deleted, so the history stays honest.
