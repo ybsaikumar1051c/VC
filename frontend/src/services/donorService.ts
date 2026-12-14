@@ -2,8 +2,11 @@ import type { Donor, DonorInput } from '@/types/collection'
 import type { Page } from '@/types/user'
 import { http } from './api'
 
+export type DonorGiven = 'yes' | 'no'
+export type DonorSort = 'name' | 'this_year' | 'last_year' | 'recent'
+
 export const donorService = {
-  list: (params: { search?: string; area?: string; page?: number; page_size?: number }) => http.get<Page<Donor>>('/donors', { params }),
+  list: (params: { search?: string; area?: string; given?: DonorGiven; sort?: DonorSort; page?: number; page_size?: number }) => http.get<Page<Donor>>('/donors', { params }),
   get: (id: string) => http.get<Donor>(`/donors/${id}`),
   create: (body: DonorInput) => http.post<Donor>('/donors', body),
   update: (id: string, body: Partial<DonorInput>) => http.patch<Donor>(`/donors/${id}`, body),

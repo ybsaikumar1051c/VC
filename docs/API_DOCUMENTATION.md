@@ -39,7 +39,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 ### Donors (`donors.manage` to write)
 | Method | Path | Body / query |
 |---|---|---|
-| GET | `/donors` | `search, area, page, page_size` |
+| GET | `/donors` | `search, area, given (yes\|no), sort (name\|this_year\|last_year\|recent), page, page_size`. Each donor has `total_paise`, `collection_count`, `has_given`, `previous_total_paise` (last year, null if not linked), `carried_over` |
 | POST | `/donors` | `{ full_name, phone?, email?, address?, area?, notes? }` |
 | GET | `/donors/{id}` | Includes collection history |
 | PATCH | `/donors/{id}` | Any donor field |
@@ -94,6 +94,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 ### Reports
 | GET | `/reports/summary` · `/reports/collections` · `/reports/expenses` · `/reports/balance-sheet` | `date_from, date_to` (not on balance sheet) | JSON computed in the database from the ledger |
 |---|---|---|---|
+| GET | `/reports/comparison` | | Up to 5 years of this festival's series, oldest first: `year`, `is_current`, `opening_paise`, `collections_paise`, `auctions_paise`, `expenses_paise`, `balance_paise`, `donor_count`, `giver_count`, `returning_givers`, `gift_count`, `by_category` (paid expenses by category name) |
 
 ### Committee & settings
 | Method | Path | Body | Permission |
@@ -107,6 +108,8 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | POST | `/settings/festivals` | `{ name, year, location?, festival_date?, start_date, end_date, opening_balance_paise?, make_active? }` | first user, then admin |
 | PATCH | `/settings/festival` | Festival fields | `settings.manage` |
 | POST | `/settings/festival/activate` | | `settings.manage` |
+| POST | `/settings/festival/next` | `{ name, year, location?, festival_date?, start_date, end_date, carry_balance?, copy_donors?, copy_members?, copy_categories?, make_active? }` (flags default `true`) | `settings.manage`. Starts next year from the current festival: copies donors (linked to last year), committee, category budgets, and posts the closing balance as the opening credit |
+| POST | `/settings/festival/link-previous` | `{ previous_festival_id }` | `settings.manage` on both. Links an earlier festival as last year, matching donors by phone (or by name when there's no phone) |
 | GET | `/audit-logs` | `table_name, action, record_id, page, page_size` | `audit.view` |
 
 ### Health

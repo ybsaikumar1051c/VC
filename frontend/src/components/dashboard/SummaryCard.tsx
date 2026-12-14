@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import type { LucideIcon } from 'lucide-react'
+import { Minus, TrendingDown, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AnimatedAmount, riseIn } from '@/components/common/Motion'
 import { cn } from '@/lib/utils'
@@ -21,6 +21,7 @@ export function SummaryCard({
   hint,
   to,
   children,
+  delta,
 }: {
   label: string
   paise?: number
@@ -29,6 +30,7 @@ export function SummaryCard({
   hint?: ReactNode
   to?: string
   children?: ReactNode
+  delta?: YearDelta | null
 }) {
   const body = (
     <motion.div
@@ -49,6 +51,7 @@ export function SummaryCard({
       )}
       {children}
       {hint && <div className="relative mt-1 text-xs text-muted-foreground">{hint}</div>}
+      {delta && <DeltaBadge delta={delta} />}
     </motion.div>
   )
   return to ? (
@@ -57,5 +60,32 @@ export function SummaryCard({
     </Link>
   ) : (
     body
+  )
+}
+
+export interface YearDelta {
+  current: number
+  previous: number
+  /** Label for the year compared against, e.g. "2025". */
+  against: string
+  /** For money in, up is good; for spending, a rise is shown neutrally. */
+  upIsGood?: boolean
+}
+
+export function yearDelta(current: number, previous: number | undefined | null, against: string | undefined, upIsGood = true): YearDelta | null {
+  if (previous == null || !against || previous <= 0) return null
+  return { current, previous, against, upIsGood }
+}
+
+export function DeltaBadge({ delta, className }: { delta: YearDelta; className?: string }) {
+  const pct = Math.round(((delta.current - delta.previous) / delta.previous) * 100)
+  const Icon = pct > 0 ? TrendingUp : pct < 0 ? TrendingDown : Minus
+  const tone = pct === 0 || delta.upIsGood === false ? 'text-muted-foreground' : pct > 0 ? 'text-success' : 'text-destructive'
+  return (
+    <p className={cn('relative mt-1.5 flex items-center gap-1 text-xs font-medium', tone, className)} title={`Compared with the whole of ${delta.against}`}>
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <span className="tabular">{pct > 0 ? '+' : ''}{pct}%</span>
+      <span className="font-normal text-muted-foreground">vs {delta.against}</span>
+    </p>
   )
 }

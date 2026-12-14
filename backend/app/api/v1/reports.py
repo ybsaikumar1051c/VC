@@ -52,3 +52,9 @@ async def expenses(
 @router.get("/balance-sheet")
 async def balance_sheet(ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
     return await report_service.balance_sheet(db, ctx)
+
+
+@router.get("/comparison")
+async def comparison(ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
+    """This festival compared with previous years of the same festival."""
+    return await report_service.comparison(db, ctx)

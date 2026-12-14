@@ -44,11 +44,27 @@ Set budgets per category under **Expenses → Categories** to see spending again
 - To correct a mistake, open the entry and tap **Reverse**, giving a reason. An opposite entry is added and the original is marked reversed.
 - Export the ledger as CSV or as a PDF statement.
 
+## Next year's festival
+
+The same festival comes round every year with mostly the same donors, so you don't re-enter them.
+
+1. In **Settings → Festival**, tap **Start next year**. The name, year and dates are filled in one year ahead. Change them if needed, and set the Chavithi date when it's known.
+2. Choose what to carry forward: the **donor list**, the **closing balance** (posted once as the new opening balance), the **committee** with their roles, and the **expense categories and budgets**.
+3. Last year's festival stays exactly as it was. Switch between years from the festival menu at the top.
+
+Afterwards:
+- **Donors** shows what each person gave last year. The **Not given yet** tab with **Highest last year** sorting is a ready-made list of who to visit.
+- When you record Chandha for a returning donor, the form shows "Gave ₹X last year" with a button to use the same amount.
+- The dashboard cards show the change against last year, and **Reports → Compare years** puts the years side by side.
+
+Created last year's festival separately? Use **Link previous year** in Settings instead. Donors are matched by phone number.
+
 ## Reports
 
 - **Collection report**: received and pending amounts, totals by payment mode and area, top donors, auction results.
 - **Expense report**: paid and awaiting amounts per category, budget tracking, top vendors.
 - **Balance sheet**: income and expenditure statement to present at the committee meeting. Export it to PDF and share it on WhatsApp.
+- **Compare years**: Chandha, auctions, expenses and balance year by year, spending per category, and how many of last year's donors gave again.
 
 ## Tips
 

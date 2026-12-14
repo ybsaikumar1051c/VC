@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { ArrowRight, FileBarChart, HandCoins, ReceiptIndianRupee, Scale } from 'lucide-react'
+import { ArrowRight, CalendarRange, FileBarChart, HandCoins, ReceiptIndianRupee, Scale } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ErrorState } from '@/components/common/EmptyState'
 import { CardsSkeleton } from '@/components/common/Loader'
@@ -12,6 +12,7 @@ import { reportService } from '@/services/reportService'
 const REPORTS = [
   { to: '/reports/collections', title: 'Collection report', description: 'Chandha by status, payment mode, area and top donors, plus auction results.', icon: HandCoins, tone: 'from-orange-500 to-amber-500' },
   { to: '/reports/expenses', title: 'Expense report', description: 'Spending against budget per category, approval status and top vendors.', icon: ReceiptIndianRupee, tone: 'from-rose-500 to-pink-500' },
+  { to: '/reports/compare', title: 'Compare years', description: 'This year against earlier years: Chandha, auctions, spending by category and returning donors.', icon: CalendarRange, tone: 'from-sky-500 to-indigo-500' },
   { to: '/reports/balance-sheet', title: 'Balance sheet', description: 'Income and expenditure statement from the ledger, ready to present at the committee meeting.', icon: Scale, tone: 'from-emerald-500 to-teal-500' },
 ]
 
@@ -44,7 +45,7 @@ export default function Reports() {
         </motion.div>
       ) : null}
 
-      <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-4 md:grid-cols-3">
+      <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {REPORTS.map((r) => (
           <motion.div key={r.to} variants={riseIn} whileHover={{ y: -5 }}>
             <Link to={r.to} className="group flex h-full flex-col rounded-3xl border bg-card p-6 shadow-soft transition-shadow hover:shadow-lift">

@@ -31,6 +31,7 @@ const Reports = lazy(() => import('@/pages/reports/Reports'))
 const CollectionReport = lazy(() => import('@/pages/reports/CollectionReport'))
 const ExpenseReport = lazy(() => import('@/pages/reports/ExpenseReport'))
 const BalanceSheet = lazy(() => import('@/pages/reports/BalanceSheet'))
+const CompareYears = lazy(() => import('@/pages/reports/CompareYears'))
 const Members = lazy(() => import('@/pages/committee/Members'))
 const Roles = lazy(() => import('@/pages/committee/Roles'))
 const Permissions = lazy(() => import('@/pages/committee/Permissions'))
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="reports/collections" element={<CollectionReport />} />
             <Route path="reports/expenses" element={<ExpenseReport />} />
             <Route path="reports/balance-sheet" element={<BalanceSheet />} />
+            <Route path="reports/compare" element={<CompareYears />} />
 
             <Route path="committee" element={<Members />} />
             <Route path="committee/roles" element={<Roles />} />

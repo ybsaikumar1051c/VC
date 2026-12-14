@@ -28,10 +28,10 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | Table | Key columns | Notes |
 |---|---|---|
 | `users` | `id` (= `auth.users.id`), `email`, `full_name`, `phone` | Created by trigger on sign-up |
-| `festivals` | `name`, `year`, `start_date`, `end_date`, `is_active` | Partial unique index keeps one active festival |
+| `festivals` | `name`, `year`, `start_date`, `end_date`, `is_active`, `series_id`, `previous_festival_id` | Partial unique index keeps one active festival. Years of the same festival share `series_id` |
 | `roles` | `code` (admin/treasurer/member), `permissions text[]` | Admin = `['*']`, not editable |
 | `festival_members` | `festival_id`, `user_id`, `role_code`, `is_active` | Unique (festival, user) |
-| `donors` | `full_name`, `phone`, `area` | Unique phone per festival |
+| `donors` | `full_name`, `phone`, `area`, `previous_donor_id` | Unique phone per festival. `previous_donor_id` links to the same person last year |
 | `collections` | `donor_id`, `amount_paise`, `payment_mode`, `status`, `reference`, `collected_by`, `verified_by` | Inserted only as `pending` (RLS) |
 | `auctions` | `item_name`, `base_price_paise`, `status`, `winning_bid_id` | open → closed → paid; cancelled; reversed |
 | `auction_bids` | `auction_id`, `bidder_name`, `amount_paise` | Trigger: auction open, ≥ base, > current highest |
@@ -57,6 +57,11 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `pay_expense` | `expenses.pay` | approved → paid, debit |
 | `reverse_transaction` | `transactions.reverse` | Opposite entry + source marked reversed |
 | `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
+| `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets; closing balance → opening credit |
+| `link_previous_festival` | `settings.manage` on both | Joins the series and matches donors by phone/name |
+| `festival_comparison` | member | Up to 5 years of the series, ending with this festival |
+
+The `donor_summaries` view (security barrier, limited to the caller's festivals) adds this year's and last year's totals to each donor.
 
 `post_ledger_entry` and `issue_receipt` are internal: `EXECUTE` is revoked from API roles.
 

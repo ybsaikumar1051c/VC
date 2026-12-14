@@ -34,6 +34,7 @@ export function dateOffset(days: number, hour = 10): string {
 
 export function buildSeed(db: MockDB, ops: {
   createFestival: (input: { name: string; year: number; start_date: string; end_date: string; festival_date: string; location: string; opening_balance_paise: number }, at: string) => string
+  startNext: (from: string, input: Record<string, unknown>, at: string, by: string) => string
   addDonor: (fid: string, d: { full_name: string; phone: string; area: string }, at: string) => string
   addCollection: (fid: string, donorId: string, amount: number, mode: string, at: string, by: string) => string
   verify: (id: string, at: string, by: string) => void
@@ -52,31 +53,79 @@ export function buildSeed(db: MockDB, ops: {
   db.users = DEMO_USERS.map(({ role_code: _r, ...u }) => ({ ...u, avatar_url: null, created_at: dateOffset(-60) }))
   db.currentUserId = 'u-admin'
 
-  const fid = ops.createFestival(
-    {
-      name: 'Vinayaka Chavithi 2026',
-      year: new Date().getFullYear(),
-      start_date: dateOffset(-28).slice(0, 10),
-      end_date: dateOffset(20).slice(0, 10),
-      festival_date: dateOffset(6).slice(0, 10),
-      location: 'Sri Vinayaka Youth Association, Gandhi Nagar',
-      opening_balance_paise: 1_500_000,
-    },
-    dateOffset(-28, 9),
-  )
-  for (const u of DEMO_USERS.slice(1)) {
-    db.members.push({ id: `m-${u.id}`, festival_id: fid, user_id: u.id, role_code: u.role_code, is_active: true, created_at: dateOffset(-27) })
-  }
-
-  // Donors + collections
-  const donorIds: string[] = []
+  const year = new Date().getFullYear()
+  const names: { full_name: string; phone: string; area: string }[] = []
   const used = new Set<string>()
   for (let i = 0; i < 38; i++) {
     let name = `${FIRST[i % FIRST.length]} ${pick(LAST)}`
     while (used.has(name)) name = `${pick(FIRST)} ${pick(LAST)}`
     used.add(name)
-    donorIds.push(ops.addDonor(fid, { full_name: name, phone: `98${String(48000000 + i * 7919).slice(0, 8)}`, area: pick(AREAS) }, dateOffset(-27 + Math.floor(i / 2))))
+    names.push({ full_name: name, phone: `98${String(48000000 + i * 7919).slice(0, 8)}`, area: pick(AREAS) })
   }
+
+  // Last year's festival: finished, so "compare years" and "gave last year" have data.
+  const ly = (days: number, hour?: number) => dateOffset(days - 365, hour)
+  const prev = ops.createFestival(
+    {
+      name: `Vinayaka Chavithi ${year - 1}`,
+      year: year - 1,
+      start_date: ly(-28).slice(0, 10),
+      end_date: ly(20).slice(0, 10),
+      festival_date: ly(6).slice(0, 10),
+      location: 'Sri Vinayaka Youth Association, Gandhi Nagar',
+      opening_balance_paise: 1_500_000,
+    },
+    ly(-28, 9),
+  )
+  for (const u of DEMO_USERS.slice(1)) {
+    db.members.push({ id: `m-prev-${u.id}`, festival_id: prev, user_id: u.id, role_code: u.role_code, is_active: true, created_at: ly(-27) })
+  }
+  const prevAmounts = [501, 1001, 1116, 2001, 1500, 2500, 5001, 750, 3000]
+  names.slice(0, 34).forEach((n, i) => {
+    const id = ops.addDonor(prev, n, ly(-27 + Math.floor(i / 2)))
+    if (i % 9 === 8) return // a few were added but never gave
+    const day = -25 + Math.floor((i / 34) * 30)
+    const c = ops.addCollection(prev, id, pick(prevAmounts) * 100, r() < 0.6 ? 'cash' : 'upi', ly(day, 10), pick(['u-member', 'u-member2']))
+    ops.verify(c, ly(day, 20), 'u-treasurer')
+  })
+  const pa = ops.addAuction(prev, { item_name: 'Ganesh Laddu (21 kg)', description: 'Main prasadam laddu', base_price_paise: 1_000_000, auction_date: ly(6).slice(0, 10) }, ly(-2))
+  ops.bid(pa, 'Ramesh Reddy', 1_200_000, ly(6, 18), 'u-member')
+  ops.bid(pa, 'Srinivas Rao', 1_811_600, ly(6, 19), 'u-member')
+  ops.closeAuction(pa, ly(6, 20), 'u-admin')
+  ops.payAuction(pa, 'cash', ly(7, 11), 'u-treasurer')
+  const prevExps: [string, string, string, number, number][] = [
+    ['Idol & Decoration', 'Ganesh idol (8 ft)', 'Sri Sai Idol Works', 2_800_000, -20],
+    ['Pandal & Tent', 'Pandal structure & cloth', 'Lakshmi Tent House', 1_600_000, -18],
+    ['Lighting & Sound', 'Lighting & sound — 9 days', 'Bright Lights', 1_350_000, -12],
+    ['Pooja Samagri', 'Flowers & pooja items', 'Gandhi Market', 380_000, -4],
+    ['Prasadam & Food', 'Annadanam groceries', 'Venkateswara Kirana', 1_100_000, 2],
+    ['Immersion', 'Tractor for immersion', 'Ravi Transports', 600_000, 15],
+  ]
+  for (const [category, title, vendor, amount, day] of prevExps) {
+    const id = ops.addExpense(prev, { category, title, vendor, amount, date: ly(day).slice(0, 10) }, ly(day, 11), 'u-member')
+    ops.decide(id, 'approved', 'OK', ly(day, 15), 'u-admin')
+    ops.payExpense(id, pick(['cash', 'upi']), `TXN${Math.floor(r() * 1e6)}`, ly(day, 17), 'u-treasurer')
+  }
+
+  // This year: started from last year — donors, committee, budgets and closing balance carried over.
+  const fid = ops.startNext(
+    prev,
+    {
+      name: `Vinayaka Chavithi ${year}`,
+      year,
+      start_date: dateOffset(-28).slice(0, 10),
+      end_date: dateOffset(20).slice(0, 10),
+      festival_date: dateOffset(6).slice(0, 10),
+      location: 'Sri Vinayaka Youth Association, Gandhi Nagar',
+      carry_balance: true, copy_donors: true, copy_members: true, copy_categories: true, make_active: true,
+    },
+    dateOffset(-28, 9),
+    'u-admin',
+  )
+
+  // Carried-over donors in name order, plus four people new this year.
+  const donorIds: string[] = db.donors.filter((d) => d.festival_id === fid).map((d) => d.id as string)
+  names.slice(34).forEach((n, i) => donorIds.push(ops.addDonor(fid, n, dateOffset(-20 + i * 3))))
   const amounts = [501, 1001, 1116, 2001, 2116, 2500, 5001, 5116, 10001, 1500, 750, 3000]
   const collectors = ['u-member', 'u-member2', 'u-treasurer']
   for (let i = 0; i < 64; i++) {
@@ -84,7 +133,7 @@ export function buildSeed(db: MockDB, ops: {
     const at = dateOffset(day, 9 + (i % 10))
     const by = pick(collectors)
     const amount = pick(amounts) * 100
-    const id = ops.addCollection(fid, donorIds[i % donorIds.length], amount, r() < 0.55 ? 'cash' : r() < 0.85 ? 'upi' : 'bank_transfer', at, by)
+    const id = ops.addCollection(fid, donorIds[(i * 7) % 30], amount, r() < 0.55 ? 'cash' : r() < 0.85 ? 'upi' : 'bank_transfer', at, by)
     if (i < 56) ops.verify(id, dateOffset(day, 20), 'u-treasurer')
     else if (i === 57) ops.reject(id, 'Duplicate entry — already recorded by Sai', dateOffset(day, 21), 'u-treasurer')
   }

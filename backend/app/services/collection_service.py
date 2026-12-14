@@ -22,37 +22,47 @@ COLLECTION_SELECT = (
 
 
 # ---------------------------------------------------------------- donors
-async def list_donors(db: SupabaseClient, ctx: FestivalContext, *, search: str | None, area: str | None, page: int, page_size: int) -> Page[Any]:
-    params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "*", "order": "full_name.asc"}
+DONOR_SORTS = {
+    "name": "full_name.asc",
+    "this_year": "total_paise.desc,full_name.asc",
+    "last_year": "previous_total_paise.desc.nullslast,full_name.asc",
+    "recent": "created_at.desc",
+}
+
+
+async def list_donors(
+    db: SupabaseClient,
+    ctx: FestivalContext,
+    *,
+    search: str | None,
+    area: str | None,
+    given: str | None = None,
+    sort: str = "name",
+    page: int,
+    page_size: int,
+) -> Page[Any]:
+    """Donors with this year's received total and last year's (when carried over)."""
+    params: dict[str, str] = {
+        "festival_id": f"eq.{ctx.festival_id}",
+        "select": "*",
+        "order": DONOR_SORTS.get(sort, DONOR_SORTS["name"]),
+    }
     term = safe_search(search)
     if term:
         params["or"] = f"(full_name.ilike.*{term}*,phone.ilike.*{term}*,area.ilike.*{term}*)"
     if area:
         params["area"] = f"eq.{area}"
-    rows, total = await db.select("donors", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
-
-    # Attach received totals per donor for this page
-    if rows:
-        ids = ",".join(r["id"] for r in rows)
-        cols, _ = await db.select(
-            "collections",
-            ctx.token,
-            {"donor_id": f"in.({ids})", "status": "eq.received", "select": "donor_id,amount_paise"},
-        )
-        totals: dict[str, int] = {}
-        counts: dict[str, int] = {}
-        for c in cols:
-            totals[c["donor_id"]] = totals.get(c["donor_id"], 0) + c["amount_paise"]
-            counts[c["donor_id"]] = counts.get(c["donor_id"], 0) + 1
-        for r in rows:
-            r["total_paise"] = totals.get(r["id"], 0)
-            r["collection_count"] = counts.get(r["id"], 0)
+    if given == "yes":
+        params["has_given"] = "is.true"
+    elif given == "no":
+        params["has_given"] = "is.false"
+    rows, total = await db.select("donor_summaries", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
     return page_of(rows, total, page, page_size)
 
 
 async def get_donor(db: SupabaseClient, ctx: FestivalContext, donor_id: str) -> dict[str, Any]:
     validate_uuid(donor_id)
-    donor = await db.select_one("donors", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "*"})
+    donor = await db.select_one("donor_summaries", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "*"})
     if not donor:
         raise NotFoundError("Donor not found")
     cols, _ = await db.select(

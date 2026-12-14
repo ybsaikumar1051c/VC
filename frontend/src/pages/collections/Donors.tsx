@@ -3,8 +3,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { MapPin, Pencil, Phone, Plus, UsersRound } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { History, MapPin, Pencil, Phone, Plus, UsersRound } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
 import { CardsSkeleton } from '@/components/common/Loader'
@@ -15,13 +15,13 @@ import { SearchBar } from '@/components/common/SearchBar'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Textarea } from '@/components/ui/input'
-import { Avatar, Field } from '@/components/ui/misc'
+import { Input, Select, Textarea } from '@/components/ui/input'
+import { Avatar, Field, Tabs } from '@/components/ui/misc'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage } from '@/services/api'
-import { donorService } from '@/services/donorService'
+import { donorService, type DonorGiven, type DonorSort } from '@/services/donorService'
 import type { Donor } from '@/types/collection'
 import { formatINR } from '@/utils/currency'
 import { formatDate } from '@/utils/date'
@@ -36,20 +36,44 @@ const schema = z.object({
 })
 type Values = z.infer<typeof schema>
 
+const GIVEN_TABS: { value: DonorGiven | ''; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'yes', label: 'Given this year' },
+  { value: 'no', label: 'Not given yet' },
+]
+const SORTS: { value: DonorSort; label: string }[] = [
+  { value: 'name', label: 'Name A–Z' },
+  { value: 'this_year', label: 'Highest this year' },
+  { value: 'last_year', label: 'Highest last year' },
+  { value: 'recent', label: 'Most recent gift' },
+]
+
 export default function Donors() {
+  const [params, setParams] = useSearchParams()
+  const given = (params.get('given') ?? '') as DonorGiven | ''
+  const sort = (SORTS.some((s) => s.value === params.get('sort')) ? params.get('sort') : 'name') as DonorSort
+  const setParam = (key: string, value: string, fallback = '') => {
+    const next = new URLSearchParams(params)
+    if (value && value !== fallback) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
-  const { page, setPage, pageSize, setPageSize } = usePagination(q, 'donors', 20)
+  const { page, setPage, pageSize, setPageSize } = usePagination(`${q}|${given}|${sort}`, 'donors', 20)
   const { can } = usePermissions()
   const [editing, setEditing] = useState<Donor | 'new' | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
-  const { data, loading, error, reload } = useFetch(() => donorService.list({ search: q, page, page_size: pageSize }), [q, page, pageSize])
+  const { data, loading, error, reload } = useFetch(
+    () => donorService.list({ search: q, given: given || undefined, sort, page, page_size: pageSize }),
+    [q, given, sort, page, pageSize],
+  )
 
   return (
     <Page>
       <PageHeader
         title="Donors"
-        description="Everyone who has contributed Chandha this festival."
+        description="Everyone on this festival's donor list. Donors carried over from last year show what they gave then."
         actions={
           (can('donors.manage') || can('collections.create')) && (
             <Button onClick={() => setEditing('new')}>
@@ -58,17 +82,33 @@ export default function Donors() {
           )
         }
       />
-      <SearchBar value={search} onChange={setSearch} placeholder="Search name, phone or area" />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs id="donor-given" value={given} onChange={(v) => setParam('given', v)} options={GIVEN_TABS} />
+        <div className="flex gap-2">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search name, phone or area" />
+          <Select value={sort} onChange={(e) => setParam('sort', e.target.value, 'name')} className="w-44" aria-label="Sort donors">
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
 
       {error && !data ? (
         <ErrorState message={error} onRetry={reload} />
       ) : loading && !data ? (
         <CardsSkeleton count={8} />
       ) : !data?.items.length ? (
-        <EmptyState icon={UsersRound} title={q ? 'No donors match your search' : 'No donors yet'} description="Donors are also added automatically when you record Chandha." />
+        <EmptyState
+          icon={UsersRound}
+          title={q ? 'No donors match your search' : given === 'no' ? 'Everyone on the list has given' : given === 'yes' ? 'Nobody has given yet this year' : 'No donors yet'}
+          description={given ? 'Switch to “All” to see the full donor list.' : 'Donors are also added automatically when you record Chandha.'}
+        />
       ) : (
         <>
-          <motion.div key={`${q}-${page}`} variants={stagger} initial="hidden" animate="show" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <motion.div key={`${q}-${given}-${sort}-${page}`} variants={stagger} initial="hidden" animate="show" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {data.items.map((d) => (
               <motion.button
                 key={d.id}
@@ -86,10 +126,21 @@ export default function Donors() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold tabular">{formatINR(d.total_paise ?? 0)}</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {d.collection_count ?? 0} gift{d.collection_count === 1 ? '' : 's'}
-                  </p>
+                  {d.has_given === false ? (
+                    <p className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">Not given yet</p>
+                  ) : (
+                    <>
+                      <p className="font-bold tabular">{formatINR(d.total_paise ?? 0)}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {d.collection_count ?? 0} gift{d.collection_count === 1 ? '' : 's'}
+                      </p>
+                    </>
+                  )}
+                  {d.previous_total_paise != null && (
+                    <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular" title="Received from this donor last year">
+                      <History className="h-3 w-3" aria-hidden /> Last year {formatINR(d.previous_total_paise)}
+                    </p>
+                  )}
                 </div>
               </motion.button>
             ))}
@@ -181,7 +232,7 @@ function DonorFormDialog({ donor, onClose }: { donor: Donor | 'new' | null; onCl
 function DonorDetailDialog({ donorId, onClose, onEdit, canEdit }: { donorId: string | null; onClose: () => void; onEdit: (d: Donor) => void; canEdit: boolean }) {
   const { data: d, loading } = useFetch(() => donorService.get(donorId!), [donorId], { enabled: !!donorId })
   return (
-    <Dialog open={!!donorId} onOpenChange={(o) => !o && onClose()} title={d?.full_name ?? 'Donor'} description={d ? `Total received ${formatINR(d.total_paise ?? 0)}` : undefined}>
+    <Dialog open={!!donorId} onOpenChange={(o) => !o && onClose()} title={d?.full_name ?? 'Donor'} description={d ? `Received this year ${formatINR(d.total_paise ?? 0)}${d.previous_total_paise != null ? ` · last year ${formatINR(d.previous_total_paise)}` : d.carried_over ? ' · gave nothing last year' : ''}` : undefined}>
       {loading || !d ? (
         <div className="py-10 text-center text-sm text-muted-foreground">Loading…</div>
       ) : (

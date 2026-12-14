@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { CalendarHeart, CheckCircle2, MapPin, PartyPopper, Plus, Save, Star } from 'lucide-react'
+import { CalendarHeart, CalendarPlus, CheckCircle2, History, Link2, MapPin, PartyPopper, Plus, Save, Star } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -16,13 +16,16 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Input, Select } from '@/components/ui/input'
 import { Field, Switch } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { memberService } from '@/services/memberService'
+import { reportService } from '@/services/reportService'
+import type { Festival } from '@/types/user'
+import { formatINR } from '@/utils/currency'
 import { formatDate } from '@/utils/date'
 import { SettingsTabs } from './Profile'
 
@@ -53,6 +56,12 @@ export default function FestivalSettings() {
     if (params.get('new') === '1') setCreatingState(true)
   }, [params])
   const [activating, setActivating] = useState(false)
+  const [startingNext, setStartingNext] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const allFestivals = festivals ?? me?.memberships.map((m) => m.festival) ?? []
+  const previous = allFestivals.find((f) => f.id === festival?.previous_festival_id)
+  const next = allFestivals.find((f) => f.previous_festival_id === festival?.id)
+  const linkable = allFestivals.filter((f) => festival && f.id !== festival.id && f.start_date < festival.start_date)
 
   const form = useForm<FestivalForm>({ resolver: zodResolver(festivalSchema) })
   useEffect(() => {
@@ -85,9 +94,16 @@ export default function FestivalSettings() {
         description={noFestival ? 'Create your first festival to start recording Chandha.' : undefined}
         actions={
           !noFestival && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus /> New festival
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {canManage && !next && (
+                <Button onClick={() => setStartingNext(true)}>
+                  <CalendarPlus /> Start next year
+                </Button>
+              )}
+              <Button variant={canManage && !next ? 'outline' : 'default'} onClick={() => setCreating(true)}>
+                <Plus /> New festival
+              </Button>
+            </div>
           )
         }
       />
@@ -110,6 +126,7 @@ export default function FestivalSettings() {
         </motion.div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+          <div className="space-y-5">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -158,6 +175,50 @@ export default function FestivalSettings() {
           </Card>
 
           <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <History className="h-4 w-4 text-primary" /> Year to year
+              </CardTitle>
+              <CardDescription>The same festival comes every year. Link the years to carry donors forward and compare them.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">Previous year:</span>
+                {previous ? (
+                  <button onClick={() => selectFestival(previous.id)} className="font-semibold text-primary hover:underline">{previous.name}</button>
+                ) : festival?.previous_festival_id ? (
+                  <span className="font-medium">Linked</span>
+                ) : (
+                  <span className="font-medium">Not linked</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">Next year:</span>
+                {next ? (
+                  <button onClick={() => selectFestival(next.id)} className="font-semibold text-primary hover:underline">{next.name}</button>
+                ) : (
+                  <span className="font-medium">Not started</span>
+                )}
+              </div>
+              {canManage && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {!next && (
+                    <Button size="sm" onClick={() => setStartingNext(true)}>
+                      <CalendarPlus /> Start next year from this one
+                    </Button>
+                  )}
+                  {!festival?.previous_festival_id && linkable.length > 0 && (
+                    <Button size="sm" variant="outline" onClick={() => setLinking(true)}>
+                      <Link2 /> Link previous year
+                    </Button>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          </div>
+
+          <Card>
             <CardHeader className="flex-row items-center justify-between space-y-0">
               <CardTitle>Your festivals</CardTitle>
               <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
@@ -196,6 +257,17 @@ export default function FestivalSettings() {
 
       <Dialog open={creating} onOpenChange={setCreating} title="New festival" description="Only admins can create festivals. You'll be the admin of the new one.">
         <CreateFestivalForm onDone={() => setCreating(false)} />
+      </Dialog>
+      <Dialog
+        open={startingNext}
+        onOpenChange={setStartingNext}
+        title="Start next year"
+        description={festival ? `A new festival for next year, carried forward from ${festival.name}. This year's records stay as they are.` : undefined}
+      >
+        {festival && startingNext && <StartNextForm from={festival} onDone={() => setStartingNext(false)} />}
+      </Dialog>
+      <Dialog open={linking} onOpenChange={setLinking} title="Link previous year" description="Use this when last year's festival was created separately. Donors are matched by phone number, or by name when there is no phone.">
+        {festival && linking && <LinkPreviousForm options={linkable} onDone={() => setLinking(false)} />}
       </Dialog>
       <ConfirmDialog
         open={activating}
@@ -284,5 +356,159 @@ function CreateFestivalForm({ onDone }: { onDone: () => void }) {
         </Button>
       </div>
     </form>
+  )
+}
+
+const shiftYear = (d: string | null | undefined, by = 1) => (d ? `${Number(d.slice(0, 4)) + by}${d.slice(4)}`.replace(/-02-29$/, '-02-28') : '')
+
+const nextSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter a name').max(120),
+    year: z.coerce.number().int().min(2000).max(2100),
+    location: z.string().trim().max(200).optional(),
+    festival_date: z.string().optional(),
+    start_date: z.string().min(1, 'Required'),
+    end_date: z.string().min(1, 'Required'),
+    carry_balance: z.boolean(),
+    copy_donors: z.boolean(),
+    copy_members: z.boolean(),
+    copy_categories: z.boolean(),
+    make_active: z.boolean(),
+  })
+  .refine((v) => v.end_date >= v.start_date, { message: 'End date must be on or after the start date', path: ['end_date'] })
+type NextForm = z.infer<typeof nextSchema>
+
+function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void }) {
+  const { refresh, selectFestival } = useAuth()
+  const { data: years } = useFetch(() => reportService.comparison(), [from.id])
+  const { data: members } = useFetch(() => memberService.list(), [from.id])
+  const cur = years?.find((y) => y.is_current)
+  const nextYear = from.year + 1
+  const form = useForm<NextForm>({
+    resolver: zodResolver(nextSchema),
+    defaultValues: {
+      name: from.name.includes(String(from.year)) ? from.name.replace(String(from.year), String(nextYear)) : `${from.name} ${nextYear}`,
+      year: nextYear,
+      location: from.location ?? '',
+      festival_date: '',
+      start_date: shiftYear(from.start_date),
+      end_date: shiftYear(from.end_date),
+      carry_balance: true,
+      copy_donors: true,
+      copy_members: true,
+      copy_categories: true,
+      make_active: true,
+    },
+  })
+  const { errors, isSubmitting } = form.formState
+  const otherMembers = members ? members.filter((m) => m.is_active).length - 1 : null
+
+  async function submit(values: NextForm) {
+    if (values.start_date <= from.start_date) {
+      form.setError('start_date', { message: `Must be after ${formatDate(from.start_date)}` })
+      return
+    }
+    try {
+      const f = await memberService.startNextFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null })
+      await refresh()
+      selectFestival(f.id)
+      notifyDataChanged()
+      celebrate()
+      toast.success(`${f.name} is ready`, { description: values.copy_donors ? 'Donors from last year are on the list — just record this year\'s Chandha.' : undefined })
+      onDone()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+
+  const carry: { name: 'carry_balance' | 'copy_donors' | 'copy_members' | 'copy_categories'; title: string; detail: string }[] = [
+    { name: 'copy_donors', title: 'Donor list', detail: cur ? `${cur.donor_count} donors, linked so you can see what each gave last year` : 'Linked so you can see what each gave last year' },
+    { name: 'carry_balance', title: 'Closing balance as opening balance', detail: cur ? `${formatINR(cur.balance_paise)} posted once to the new ledger` : 'Posted once to the new ledger' },
+    { name: 'copy_members', title: 'Committee members and roles', detail: otherMembers != null ? `${otherMembers} other member${otherMembers === 1 ? '' : 's'} keep their roles` : 'Everyone keeps their role' },
+    { name: 'copy_categories', title: 'Expense categories and budgets', detail: 'Same categories, colours and budgets to start from' },
+  ]
+
+  return (
+    <form onSubmit={form.handleSubmit(submit)} className="grid gap-4 sm:grid-cols-2">
+      <Field label="Festival name" htmlFor="n-name" error={errors.name?.message} className="sm:col-span-2" required>
+        <Input id="n-name" {...form.register('name')} />
+      </Field>
+      <Field label="Year" htmlFor="n-year" error={errors.year?.message} required>
+        <Input id="n-year" type="number" {...form.register('year')} />
+      </Field>
+      <Field label="Chavithi date" htmlFor="n-date" hint="Leave blank if not fixed yet">
+        <DateInput id="n-date" {...form.register('festival_date')} />
+      </Field>
+      <Field label="Period starts" htmlFor="n-start" error={errors.start_date?.message} required>
+        <DateInput id="n-start" {...form.register('start_date')} />
+      </Field>
+      <Field label="Period ends" htmlFor="n-end" error={errors.end_date?.message} required>
+        <DateInput id="n-end" {...form.register('end_date')} />
+      </Field>
+      <Field label="Location / mandapam" htmlFor="n-loc" className="sm:col-span-2">
+        <Input id="n-loc" {...form.register('location')} />
+      </Field>
+      <div className="space-y-2 sm:col-span-2">
+        <p className="text-sm font-medium">Carry forward</p>
+        {carry.map((c) => (
+          <label key={c.name} className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
+            <span>
+              <span className="font-medium">{c.title}</span>
+              <span className="block text-xs text-muted-foreground">{c.detail}</span>
+            </span>
+            <Controller control={form.control} name={c.name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} aria-label={c.title} />} />
+          </label>
+        ))}
+        <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
+          <span>
+            <span className="font-medium">Make it the active festival</span>
+            <span className="block text-xs text-muted-foreground">Everyone lands on the new year when they sign in. {from.name} stays available.</span>
+          </span>
+          <Controller control={form.control} name="make_active" render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Make active" />} />
+        </label>
+      </div>
+      <div className="sm:col-span-2">
+        <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
+          <CalendarPlus /> Start {form.watch('year') || nextYear}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function LinkPreviousForm({ options, onDone }: { options: Festival[]; onDone: () => void }) {
+  const { refresh } = useAuth()
+  const sorted = [...options].sort((a, b) => b.start_date.localeCompare(a.start_date))
+  const [choice, setChoice] = useState(sorted[0]?.id ?? '')
+  const [busy, setBusy] = useState(false)
+  async function link() {
+    setBusy(true)
+    try {
+      await memberService.linkPreviousFestival(choice)
+      await refresh()
+      notifyDataChanged()
+      toast.success('Years linked', { description: 'Donors now show what they gave last year, and Compare years is available in Reports.' })
+      onDone()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-4">
+      <Field label="Previous year's festival" htmlFor="l-prev">
+        <Select id="l-prev" value={choice} onChange={(e) => setChoice(e.target.value)}>
+          {sorted.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name} ({formatDate(f.start_date)})
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Button className="w-full" onClick={link} loading={busy} disabled={!choice}>
+        <Link2 /> Link years
+      </Button>
+    </div>
   )
 }

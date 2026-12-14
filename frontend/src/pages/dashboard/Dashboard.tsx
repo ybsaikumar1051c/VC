@@ -17,7 +17,7 @@ import { Link } from 'react-router-dom'
 import { CollectionChart } from '@/components/dashboard/CollectionChart'
 import { ExpenseChart } from '@/components/dashboard/ExpenseChart'
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
-import { SummaryCard } from '@/components/dashboard/SummaryCard'
+import { SummaryCard, yearDelta } from '@/components/dashboard/SummaryCard'
 import { CardsSkeleton } from '@/components/common/Loader'
 import { ErrorState } from '@/components/common/EmptyState'
 import { AnimatedAmount, AnimatedCount, Page, riseIn, stagger } from '@/components/common/Motion'
@@ -26,6 +26,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { useDashboard } from '@/hooks/useDashboard'
+import { useFetch } from '@/hooks/useFetch'
+import { reportService } from '@/services/reportService'
 import { formatINR } from '@/utils/currency'
 import { daysUntil, formatDate } from '@/utils/date'
 
@@ -39,6 +41,10 @@ export default function Dashboard() {
   const { data, daily, periodEnded, loading, error, reload } = useDashboard()
   const days = daysUntil(festival?.festival_date)
   const firstName = me?.user.full_name.split(' ')[0] ?? ''
+  const { data: years } = useFetch(() => reportService.comparison(), [festival?.id], { enabled: !!festival })
+  const curIdx = years?.findIndex((y) => y.is_current) ?? -1
+  const last = curIdx > 0 ? years![curIdx - 1] : undefined
+  const lastLabel = last ? String(last.year) : undefined
 
   return (
     <Page>
@@ -127,8 +133,8 @@ export default function Dashboard() {
                       <Gavel className="h-3.5 w-3.5" /> Auction
                     </Link>
                   )}
-                  <Link to="/reports" className="flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold transition hover:bg-white/25">
-                    Reports <ArrowRight className="h-3.5 w-3.5" />
+                  <Link to={last ? '/reports/compare' : '/reports'} className="flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold transition hover:bg-white/25">
+                    {last ? `vs ${last.year}` : 'Reports'} <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
               </div>
@@ -137,9 +143,9 @@ export default function Dashboard() {
 
           {/* Summary tiles */}
           <motion.div variants={stagger} className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-            <SummaryCard label="Chandha received" paise={data.totals.collections_paise} icon={HandCoins} tone="saffron" to="/collections?status=received" hint={<><AnimatedCount value={data.totals.donor_count} /> donors</>} />
-            <SummaryCard label="Auction income" paise={data.totals.auctions_paise} icon={Gavel} tone="violet" to="/auction" hint={data.totals.open_auctions ? `${data.totals.open_auctions} auction open now` : 'No auction open'} />
-            <SummaryCard label="Expenses paid" paise={data.totals.debits_paise} icon={TrendingDown} tone="rose" to="/expenses?status=paid" hint={`${data.totals.pending_expenses_count} awaiting approval/payment`} />
+            <SummaryCard label="Chandha received" paise={data.totals.collections_paise} icon={HandCoins} tone="saffron" to="/collections?status=received" hint={<><AnimatedCount value={data.totals.donor_count} /> donors</>} delta={yearDelta(data.totals.collections_paise, last?.collections_paise, lastLabel)} />
+            <SummaryCard label="Auction income" paise={data.totals.auctions_paise} icon={Gavel} tone="violet" to="/auction" hint={data.totals.open_auctions ? `${data.totals.open_auctions} auction open now` : 'No auction open'} delta={yearDelta(data.totals.auctions_paise, last?.auctions_paise, lastLabel)} />
+            <SummaryCard label="Expenses paid" paise={data.totals.debits_paise} icon={TrendingDown} tone="rose" to="/expenses?status=paid" hint={`${data.totals.pending_expenses_count} awaiting approval/payment`} delta={yearDelta(data.totals.debits_paise, last?.expenses_paise, lastLabel, false)} />
             <SummaryCard
               label="Pending verification"
               paise={data.totals.pending_collections_paise}

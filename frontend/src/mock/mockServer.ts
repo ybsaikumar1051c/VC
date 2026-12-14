@@ -36,7 +36,7 @@ export interface MockDB {
 }
 
 const STORAGE_KEY = 'vf-demo-db'
-const DB_VERSION = 3
+const DB_VERSION = 4
 
 const ROLE_DEFAULTS = [
   { code: 'admin', name: 'Admin', description: 'Full control over the festival, members and settings', permissions: ['*'], is_system: true },
@@ -219,8 +219,9 @@ const ops = {
     const f = insert('festivals', 'festivals', {
       id: uid(), name: input.name, year: input.year, location: input.location ?? null, festival_date: input.festival_date ?? null,
       start_date: input.start_date, end_date: input.end_date, currency: 'INR', is_active: input.make_active !== false,
-      created_by: actor, created_at: now(), updated_at: now(),
+      series_id: null as string | null, previous_festival_id: null as string | null, created_by: actor, created_at: now(), updated_at: now(),
     })
+    f.series_id = f.id
     insert('members', 'festival_members', { id: uid(), festival_id: f.id, user_id: actor, role_code: 'admin', is_active: true, created_at: now() })
     for (const [name, color] of DEFAULT_CATEGORIES)
       db.categories.push({ id: uid(), festival_id: f.id, name, color, budget_paise: null, created_at: now() })
@@ -228,13 +229,40 @@ const ops = {
       postLedger(f.id, 'credit', input.opening_balance_paise, 'opening', f.id, `OPEN:${f.id}`, 'Opening balance carried forward', null)
     return f.id as string
   },
+  /** Next year's festival from an existing one: same series, donors linked, balance carried. */
+  startNext(from: string, input: Row, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const src = db.festivals.find((f) => f.id === from) ?? fail(404, 'not_found', 'Festival not found')
+    if (input.start_date <= src.start_date) fail(400, 'bad_request', 'The new festival must start after the previous one.')
+    const closing = balanceOf(from).balance_paise
+    const id = ops.createFestival({ ...input, opening_balance_paise: 0 })
+    const f = db.festivals.find((x) => x.id === id)!
+    f.series_id = src.series_id ?? src.id
+    f.previous_festival_id = from
+    if (input.carry_balance !== false && closing > 0)
+      postLedger(id, 'credit', closing, 'opening', id, `OPEN:${id}`, `Closing balance carried forward from ${src.name}`, null)
+    if (input.copy_members !== false)
+      for (const m of db.members.filter((x) => x.festival_id === from && x.is_active && x.user_id !== actor))
+        insert('members', 'festival_members', { id: uid(), festival_id: id, user_id: m.user_id, role_code: m.role_code, is_active: true, created_at: now() })
+    if (input.copy_categories !== false)
+      for (const c of db.categories.filter((x) => x.festival_id === from)) {
+        const mine = db.categories.find((x) => x.festival_id === id && x.name === c.name)
+        if (mine) Object.assign(mine, { color: c.color, budget_paise: c.budget_paise })
+        else db.categories.push({ ...c, id: uid(), festival_id: id, created_at: now() })
+      }
+    if (input.copy_donors !== false)
+      for (const d of db.donors.filter((x) => x.festival_id === from).sort((a, b) => a.full_name.localeCompare(b.full_name)))
+        ops.addDonor(id, { ...d, previous_donor_id: d.id })
+    return id
+  },
   addDonor(fid: string, d: Row, at?: string) {
     if (at) clock = at
     if (d.phone && db.donors.some((x) => x.festival_id === fid && x.phone === d.phone))
       fail(409, 'conflict', 'A donor with this phone number already exists.')
     return insert('donors', 'donors', {
       id: uid(), festival_id: fid, full_name: d.full_name, phone: d.phone ?? null, email: d.email ?? null, address: d.address ?? null,
-      area: d.area ?? null, notes: d.notes ?? null, created_by: actor, created_at: now(), updated_at: now(),
+      area: d.area ?? null, notes: d.notes ?? null, previous_donor_id: d.previous_donor_id ?? null, created_by: actor, created_at: now(), updated_at: now(),
     }).id as string
   },
   addCollection(fid: string, donorId: string, amount: number, mode: string, at?: string, by?: string, extra: Row = {}) {
@@ -432,6 +460,50 @@ function netByOrigin(fid: string) {
   return { out, expenseNet }
 }
 
+function donorSummary(d: Row) {
+  const mine = db.collections.filter((c) => c.donor_id === d.id && c.status === 'received')
+  const prev = d.previous_donor_id ? db.collections.filter((c) => c.donor_id === d.previous_donor_id && c.status === 'received') : null
+  return {
+    ...d,
+    total_paise: mine.reduce((s, c) => s + c.amount_paise, 0),
+    collection_count: mine.length,
+    last_collected_on: mine.reduce<string | null>((m, c) => (!m || c.collected_on > m ? c.collected_on : m), null),
+    has_given: mine.length > 0,
+    previous_total_paise: prev && prev.length ? prev.reduce((s, c) => s + c.amount_paise, 0) : null,
+    carried_over: !!d.previous_donor_id,
+  }
+}
+
+/** Same shape as the festival_comparison() database function. */
+function festivalComparison(fid: string) {
+  const cur = db.festivals.find((f) => f.id === fid)!
+  const series = db.festivals
+    .filter((f) => (f.series_id ?? f.id) === (cur.series_id ?? cur.id) && f.start_date <= cur.start_date)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))
+    .slice(-5)
+  return series.map((f) => {
+    const { out } = netByOrigin(f.id)
+    const donors = db.donors.filter((d) => d.festival_id === f.id)
+    const received = (donorId: string) => db.collections.filter((c) => c.donor_id === donorId && c.status === 'received')
+    const givers = donors.filter((d) => received(d.id).length > 0)
+    const byCategory: Record<string, number> = {}
+    for (const e of db.expenses.filter((x) => x.festival_id === f.id && x.status === 'paid')) {
+      const name = db.categories.find((c) => c.id === e.category_id)?.name ?? 'Other'
+      byCategory[name] = (byCategory[name] ?? 0) + e.amount_paise
+    }
+    return {
+      festival_id: f.id, name: f.name, year: f.year, start_date: f.start_date, end_date: f.end_date, is_current: f.id === fid,
+      opening_paise: out.opening, collections_paise: out.collection, auctions_paise: out.auction, expenses_paise: out.expense,
+      balance_paise: balanceOf(f.id).balance_paise,
+      donor_count: donors.length,
+      giver_count: givers.length,
+      returning_givers: givers.filter((d) => d.previous_donor_id && received(d.previous_donor_id).length > 0).length,
+      gift_count: givers.reduce((s, d) => s + received(d.id).length, 0),
+      by_category: byCategory,
+    }
+  })
+}
+
 const enrichCollection = (c: Row) => ({
   ...c,
   donor: (() => {
@@ -567,13 +639,20 @@ route('GET', '/dashboard', ({ fid }) => {
 route('GET', '/donors', ({ fid, q }) => {
   const term = q.get('search')?.trim()
   const area = q.get('area')
+  const given = q.get('given')
+  const sort = q.get('sort') ?? 'name'
+  const byName = (a: Row, b: Row) => a.full_name.localeCompare(b.full_name)
+  const sorts: Record<string, (a: Row, b: Row) => number> = {
+    name: byName,
+    this_year: (a, b) => b.total_paise - a.total_paise || byName(a, b),
+    last_year: (a, b) => (b.previous_total_paise ?? -1) - (a.previous_total_paise ?? -1) || byName(a, b),
+    recent: (a, b) => String(b.last_collected_on ?? '').localeCompare(String(a.last_collected_on ?? '')) || byName(a, b),
+  }
   const rows = db.donors
     .filter((d) => d.festival_id === fid && (!term || like(d.full_name, term) || like(d.phone, term) || like(d.area, term)) && (!area || d.area === area))
-    .sort((a, b) => a.full_name.localeCompare(b.full_name))
-    .map((d) => {
-      const mine = db.collections.filter((c) => c.donor_id === d.id && c.status === 'received')
-      return { ...d, total_paise: mine.reduce((s, c) => s + c.amount_paise, 0), collection_count: mine.length }
-    })
+    .map(donorSummary)
+    .filter((d) => !given || d.has_given === (given === 'yes'))
+    .sort(sorts[sort] ?? byName)
   return paginate(rows, q)
 })
 route('POST', '/donors', ({ fid, body }) => {
@@ -586,7 +665,7 @@ route('POST', '/donors', ({ fid, body }) => {
 route('GET', '/donors/:id', ({ fid, params }) => {
   const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
   const cols = db.collections.filter((c) => c.donor_id === d.id).sort((a, b) => b.collected_on.localeCompare(a.collected_on))
-  return { ...d, collections: cols, total_paise: cols.filter((c) => c.status === 'received').reduce((s, c) => s + c.amount_paise, 0) }
+  return { ...donorSummary(d), collections: cols }
 })
 route('PATCH', '/donors/:id', ({ fid, params, body }) => {
   const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
@@ -843,6 +922,7 @@ function balanceSheet(fid: string) {
 route('GET', '/reports/collections', ({ fid, q }) => collectionReport(fid, q))
 route('GET', '/reports/expenses', ({ fid, q }) => expenseReport(fid, q))
 route('GET', '/reports/balance-sheet', ({ fid }) => balanceSheet(fid))
+route('GET', '/reports/comparison', ({ fid }) => festivalComparison(fid))
 route('GET', '/reports/summary', ({ fid, q }) => ({ balance_sheet: balanceSheet(fid), collections: collectionReport(fid, q), expenses: expenseReport(fid, q) }))
 
 // members ------------------------------------------------------------
@@ -906,6 +986,26 @@ route('PATCH', '/settings/festival', ({ fid, body }) => {
 route('POST', '/settings/festival/activate', ({ fid }) => {
   db.festivals.forEach((f) => f.id !== fid && f.is_active && patch('festivals', 'festivals', f, { is_active: false }))
   return patch('festivals', 'festivals', db.festivals.find((x) => x.id === fid)!, { is_active: true })
+}, { perm: 'settings.manage' })
+route('POST', '/settings/festival/next', ({ fid, body }) => {
+  need((body.name ?? '').trim().length >= 2, 'Festival name is required')
+  need(body.start_date && body.end_date && body.end_date >= body.start_date, 'End date must be on or after the start date')
+  const id = ops.startNext(fid, body)
+  return db.festivals.find((f) => f.id === id)
+}, { perm: 'settings.manage' })
+route('POST', '/settings/festival/link-previous', ({ fid, body }) => {
+  const cur = db.festivals.find((f) => f.id === fid)!
+  const prev = db.festivals.find((f) => f.id === body.previous_festival_id) ?? fail(404, 'not_found', 'Festival not found')
+  need(can(prev.id, 'settings.manage'), 'Permission denied: settings.manage', 403)
+  if (prev.start_date >= cur.start_date) fail(400, 'bad_request', 'The previous festival must start before this one.')
+  const oldSeries = cur.series_id ?? cur.id
+  db.festivals.filter((f) => (f.series_id ?? f.id) === oldSeries).forEach((f) => (f.series_id = prev.series_id ?? prev.id))
+  const prevDonors = db.donors.filter((d) => d.festival_id === prev.id)
+  for (const d of db.donors.filter((x) => x.festival_id === fid && !x.previous_donor_id)) {
+    const match = prevDonors.find((p) => (d.phone ? p.phone === d.phone : !p.phone && p.full_name.trim().toLowerCase() === d.full_name.trim().toLowerCase()))
+    if (match) d.previous_donor_id = match.id
+  }
+  return patch('festivals', 'festivals', cur, { previous_festival_id: prev.id })
 }, { perm: 'settings.manage' })
 route('GET', '/audit-logs', ({ fid, q }) => {
   const rows = db.audit

@@ -5,7 +5,7 @@ from app.core.permissions import Permission
 from app.core.security import CurrentUser, get_current_user
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auth import FestivalCreate, FestivalUpdate
+from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalUpdate
 from app.services import audit_service, member_service
 
 router = APIRouter(tags=["settings"])
@@ -20,6 +20,26 @@ async def list_festivals(user: CurrentUser = Depends(get_current_user), db: Supa
 async def create_festival(payload: FestivalCreate, user: CurrentUser = Depends(get_current_user), db: SupabaseClient = Depends(get_db)):
     """Create a festival. The first festival bootstraps its creator as admin."""
     return await member_service.create_festival(db, user, payload)
+
+
+@router.post("/settings/festival/next", status_code=status.HTTP_201_CREATED)
+async def start_next_festival(
+    payload: FestivalNext,
+    ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Start next year's festival from the current one (donors, committee, budgets, balance)."""
+    return await member_service.start_next_festival(db, ctx, payload)
+
+
+@router.post("/settings/festival/link-previous")
+async def link_previous_festival(
+    payload: FestivalLink,
+    ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Mark another festival as last year's edition of this one and match donors by phone."""
+    return await member_service.link_previous_festival(db, ctx, payload)
 
 
 @router.patch("/settings/festival")

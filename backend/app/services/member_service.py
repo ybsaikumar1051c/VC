@@ -10,7 +10,7 @@ from app.core.exceptions import AppError, ConflictError, NotFoundError, Permissi
 from app.core.permissions import expand
 from app.core.security import CurrentUser
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auth import FestivalCreate, FestivalUpdate, MemberInvite, MemberUpdate, ProfileUpdate
+from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalUpdate, MemberInvite, MemberUpdate, ProfileUpdate
 
 MEMBER_SELECT = "*,user:users(id,email,full_name,phone,avatar_url),role:roles(code,name)"
 
@@ -136,6 +136,33 @@ async def create_festival(db: SupabaseClient, user: CurrentUser, payload: Festiv
             "p_make_active": payload.make_active,
         },
     )
+
+
+async def start_next_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalNext) -> dict[str, Any]:
+    """Create next year's festival from the current one, carrying over what was asked for."""
+    return await db.rpc(
+        "start_next_festival",
+        ctx.token,
+        {
+            "p_from": ctx.festival_id,
+            "p_name": payload.name,
+            "p_year": payload.year,
+            "p_start_date": payload.start_date.isoformat(),
+            "p_end_date": payload.end_date.isoformat(),
+            "p_location": payload.location,
+            "p_festival_date": payload.festival_date.isoformat() if payload.festival_date else None,
+            "p_carry_balance": payload.carry_balance,
+            "p_copy_donors": payload.copy_donors,
+            "p_copy_members": payload.copy_members,
+            "p_copy_categories": payload.copy_categories,
+            "p_make_active": payload.make_active,
+        },
+    )
+
+
+async def link_previous_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalLink) -> dict[str, Any]:
+    previous = validate_uuid(payload.previous_festival_id, "festival id")
+    return await db.rpc("link_previous_festival", ctx.token, {"p_festival": ctx.festival_id, "p_previous": previous})
 
 
 async def update_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalUpdate) -> dict[str, Any]:

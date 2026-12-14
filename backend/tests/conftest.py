@@ -79,6 +79,9 @@ class FakeSupabase:
             if value.startswith("eq."):
                 if str(row.get(key)).lower() != value[3:].lower():
                     return False
+            elif value in ("is.true", "is.false"):
+                if bool(row.get(key)) != (value == "is.true"):
+                    return False
             elif value.startswith("in.("):
                 options = value[4:-1].split(",")
                 if str(row.get(key)) not in options:

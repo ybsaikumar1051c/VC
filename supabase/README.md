@@ -14,6 +14,7 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `008_audit_logs.sql` | `audit_logs` and the audit trigger on 13 tables |
 | `009_security_policies.sql` | RLS policies and grants for `anon` / `authenticated` |
 | `010_dashboard_period_window.sql` | Dashboard cash-flow chart shows a finished festival's final 30 days |
+| `011_recurring_festivals.sql` | Year-to-year festivals: `series_id` / `previous_festival_id`, donors linked to last year, `start_next_festival`, `link_previous_festival`, `donor_summaries` view, `festival_comparison` |
 
 ## Apply
 
@@ -45,6 +46,8 @@ Don't run the seed on a production project that already has real data.
 ## Dummy data (optional)
 
 `dummy_data.sql` fills the **active festival** with 100 donors and their Chandha (88 verified, 9 pending, 2 rejected, 1 reversed), 4 auctions and 13 expenses in various states, dated inside the festival period. It goes through the same functions as the app, so the ledger and receipts are consistent. It does nothing if the festival already has donors. **Demo only:** never run it on a festival with real money.
+
+`dummy_previous_year.sql` (run after `dummy_data.sql`) adds last year's festival for the festival that has the dummy donors. 92 of the same donors gave last year, plus 6 who gave only last year. It adds 2 paid auctions and 8 paid expenses, then links last year to this year, so **Reports → Compare years** and "Gave ₹X last year" have data. It doesn't change which festival is active or this year's ledger. It does nothing if the festival already has a previous year.
 
 ## Auth settings
 

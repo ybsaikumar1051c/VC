@@ -34,6 +34,8 @@ export interface Festival {
   end_date: string
   currency: 'INR'
   is_active: boolean
+  series_id?: string | null
+  previous_festival_id?: string | null
   created_at?: string
 }
 

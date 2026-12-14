@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Search, UserPlus, X } from 'lucide-react'
+import { Check, History, Search, UserPlus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { inputClass } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/misc'
@@ -55,6 +55,7 @@ export function DonorPicker({
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{value.full_name}</p>
           <p className="text-xs text-muted-foreground">{[value.phone, value.area].filter(Boolean).join(' · ') || 'No contact details'}</p>
+          <LastYearLine donor={value} />
         </div>
         <button type="button" onClick={() => onSelect(null)} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Change donor">
           <X className="h-4 w-4" />
@@ -125,7 +126,10 @@ export function DonorPicker({
                   <p className="truncate font-medium">{d.full_name}</p>
                   <p className="truncate text-xs text-muted-foreground">{[d.phone, d.area].filter(Boolean).join(' · ')}</p>
                 </div>
-                {d.total_paise ? <span className="text-xs font-semibold text-muted-foreground tabular">{formatINR(d.total_paise)}</span> : null}
+                <span className="text-right text-xs tabular">
+                  {d.total_paise ? <span className="block font-semibold text-muted-foreground">{formatINR(d.total_paise)}</span> : null}
+                  {d.previous_total_paise != null && <span className="block text-[11px] text-muted-foreground">last year {formatINR(d.previous_total_paise)}</span>}
+                </span>
                 {i === active && <Check className="h-4 w-4 text-primary" />}
               </li>
             ))}
@@ -149,5 +153,20 @@ export function DonorPicker({
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** "Gave ₹X last year · ₹Y so far this year" for donors carried over from last year. */
+export function LastYearLine({ donor }: { donor: Donor }) {
+  if (donor.previous_total_paise == null && !donor.total_paise) return null
+  return (
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+      {donor.previous_total_paise != null && (
+        <span className="inline-flex items-center gap-1 font-medium text-primary">
+          <History className="h-3 w-3" aria-hidden /> Gave {formatINR(donor.previous_total_paise)} last year
+        </span>
+      )}
+      {donor.total_paise ? <span className="text-muted-foreground">{formatINR(donor.total_paise)} so far this year</span> : null}
+    </p>
   )
 }

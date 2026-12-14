@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Banknote, Building2, CheckCircle2, FileCheck2, Plus, Smartphone, UserRound } from 'lucide-react'
+import { Banknote, Building2, CheckCircle2, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -85,6 +85,9 @@ export default function AddCollection() {
   })
   const mode = watch('payment_mode')
   const newDonor = watch('newDonor')
+  const pickedDonor = watch('donor')
+  const amount = watch('amount_paise')
+  const lastYear = pickedDonor?.previous_total_paise ?? null
   const errors = formState.errors
 
   const onSubmit = handleSubmit(async (v) => {
@@ -220,6 +223,19 @@ export default function AddCollection() {
                       )}
                     />
                   </Field>
+                  {!newDonor && lastYear != null && lastYear > 0 && (
+                    <motion.button
+                      type="button"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      onClick={() => setValue('amount_paise', lastYear, { shouldValidate: true, shouldDirty: true })}
+                      disabled={amount === lastYear}
+                      className="-mt-2 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary transition hover:bg-primary/10 disabled:cursor-default disabled:opacity-60"
+                    >
+                      <History className="h-4 w-4" aria-hidden />
+                      {amount === lastYear ? 'Same as last year' : `Use last year's amount · ${formatINR(lastYear)}`}
+                    </motion.button>
+                  )}
 
                   <Field label="Payment mode" required>
                     <Controller

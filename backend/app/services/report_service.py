@@ -29,6 +29,11 @@ async def expense_report(db: SupabaseClient, ctx: FestivalContext, date_from: da
     return await db.rpc("expense_report", ctx.token, _range_args(ctx, date_from, date_to))
 
 
+async def comparison(db: SupabaseClient, ctx: FestivalContext) -> list[dict[str, Any]]:
+    """Year-over-year totals for this festival and up to four previous years."""
+    return await db.rpc("festival_comparison", ctx.token, {"p_festival": ctx.festival_id})
+
+
 async def balance_sheet(db: SupabaseClient, ctx: FestivalContext) -> dict[str, Any]:
     return await db.rpc("balance_sheet", ctx.token, {"p_festival": ctx.festival_id})
 

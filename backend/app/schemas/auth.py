@@ -74,6 +74,32 @@ class FestivalCreate(BaseModel):
         return self
 
 
+class FestivalNext(BaseModel):
+    """Start next year's festival from an existing one (the current festival)."""
+
+    name: str = Field(min_length=2, max_length=120)
+    year: int = Field(ge=2000, le=2100)
+    location: str | None = Field(default=None, max_length=200)
+    festival_date: date | None = None
+    start_date: date
+    end_date: date
+    carry_balance: bool = True
+    copy_donors: bool = True
+    copy_members: bool = True
+    copy_categories: bool = True
+    make_active: bool = True
+
+    @model_validator(mode="after")
+    def _period(self) -> "FestivalNext":
+        if self.end_date < self.start_date:
+            raise ValueError("End date must be on or after the start date")
+        return self
+
+
+class FestivalLink(BaseModel):
+    previous_festival_id: str
+
+
 class FestivalUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     location: str | None = Field(default=None, max_length=200)
