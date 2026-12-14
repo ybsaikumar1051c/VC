@@ -137,7 +137,11 @@ create policy audit_select on public.audit_logs for select to authenticated
 -- =====================================================================
 -- Grants
 -- =====================================================================
-revoke all on all tables in schema public from anon;
+-- Supabase grants ALL on new public tables to anon/authenticated by default
+-- ("Grant API access to new tables automatically"). Start from nothing and
+-- grant back only what the app needs, so the grants never depend on that setting.
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
 revoke all on all functions in schema public from anon, public;
 
 grant select on all tables in schema public to authenticated;
