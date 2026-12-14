@@ -3,7 +3,7 @@ import { Bell, BellRing, CalendarDays, CalendarPlus, Check, ChevronDown, History
 import { useNavigate } from 'react-router-dom'
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from '@/components/ui/dropdown'
 import { useAuth } from '@/hooks/useAuth'
-import { groupFestivalYears, nextYearOf, oldestYearOf, seriesName, yearStatus, YEAR_STATUS_LABEL, type YearStatus } from '@/lib/festivalYears'
+import { groupFestivalYears, nextYearOf, oldestYearOf, yearStatus, YEAR_STATUS_LABEL, type YearStatus } from '@/lib/festivalYears'
 import { useReminders } from '@/lib/reminders'
 import { cn } from '@/lib/utils'
 
@@ -18,70 +18,109 @@ export function YearStatusPill({ status, className }: { status: YearStatus; clas
   return <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide', YEAR_STATUS_STYLE[status], className)}>{YEAR_STATUS_LABEL[status]}</span>
 }
 
-/** Festival → years switcher: every year of the same festival, with Current / Completed status. */
+/** Two separate pickers: which festival (event), then which year of it. */
 export function FestivalYearSwitcher() {
   const { me, festival, selectFestival, can } = useAuth()
   const navigate = useNavigate()
   const series = groupFestivalYears(me?.memberships ?? [])
+  const current = series.find((s) => s.years.some((y) => y.festival.id === festival?.id))
   const canManage = can('settings.manage')
   const hasNext = !!nextYearOf(festival, me?.memberships)
   const oldest = oldestYearOf(festival, me?.memberships)
   const status = festival ? yearStatus(festival) : null
 
+  // Picking a festival opens its current year (or its newest year).
+  const openSeries = (id: string) => {
+    const s = series.find((x) => x.id === id)
+    const year = s?.years.find((y) => y.status === 'current') ?? s?.years[0]
+    if (year) selectFestival(year.festival.id)
+  }
+
   return (
-    <Dropdown>
-      <DropdownTrigger asChild>
-        <button className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-muted" aria-label="Switch festival year">
-          <div className="min-w-0">
-            <p className="hidden text-[10px] font-bold uppercase tracking-widest text-muted-foreground sm:block">Festival</p>
-            <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
-              <span className={cn('truncate', festival && 'hidden sm:inline')}>{festival ? seriesName(festival.name) : 'No festival'}</span>
-              {festival && <span className="shrink-0 rounded-md bg-muted px-1.5 text-xs tabular">{festival.year}</span>}
-              {status && status !== 'current' && <YearStatusPill status={status} className="hidden sm:inline" />}
-            </p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownTrigger>
-      <DropdownContent align="start" className="max-h-[70vh] w-80 overflow-y-auto">
-        {series.map((s, si) => (
-          <div key={s.id}>
-            {si > 0 && <DropdownSeparator />}
-            <DropdownLabel className="pb-0 text-[10px] font-bold uppercase tracking-widest">Festival</DropdownLabel>
-            <p className="px-2 pb-1 font-display text-base font-semibold">{s.name}</p>
-            <DropdownLabel className="pt-0 text-xs font-medium text-muted-foreground">Available festival years</DropdownLabel>
-            {s.years.map((y) => (
-              <DropdownItem key={y.festival.id} onSelect={() => selectFestival(y.festival.id)} className="items-start py-2">
-                <span className="mt-0.5 w-10 shrink-0 font-display text-base font-bold tabular">{y.festival.year}</span>
-                <div className="min-w-0 flex-1">
-                  <YearStatusPill status={y.status} />
-                  <p className="mt-1 text-xs leading-snug text-muted-foreground">{y.description}</p>
-                </div>
-                {y.festival.id === festival?.id && <Check className="mt-1 text-primary" />}
-              </DropdownItem>
-            ))}
-          </div>
-        ))}
-        {canManage && festival && (
-          <>
-            <DropdownSeparator />
-            {!hasNext && (
-              <DropdownItem onSelect={() => navigate('/settings/festival?next=1')}>
-                <CalendarPlus className="h-4 w-4" /> Add {festival.year + 1} (carry forward)
-              </DropdownItem>
-            )}
-            {oldest && (
-              <DropdownItem onSelect={() => { selectFestival(oldest.id); navigate('/settings/festival?previous=1') }}>
-                <History className="h-4 w-4" /> Add an earlier year ({oldest.year - 1})
-              </DropdownItem>
-            )}
-            <DropdownItem onSelect={() => navigate('/settings/festival?new=1')}>
-              <Plus className="h-4 w-4" /> New festival (different event)
+    <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+      {/* Festival */}
+      <Dropdown>
+        <DropdownTrigger asChild>
+          <button className="flex min-w-[5.25rem] items-center gap-1 rounded-xl px-1.5 sm:gap-1.5 sm:px-2 py-1.5 text-left transition hover:bg-muted" aria-label="Choose festival">
+            <div className="min-w-0">
+              <p className="hidden text-[10px] font-bold uppercase tracking-widest text-muted-foreground sm:block">Festival</p>
+              <p className="max-w-[9rem] truncate text-sm font-semibold sm:max-w-[16rem]">{current?.name ?? festival?.name ?? 'No festival'}</p>
+            </div>
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        </DropdownTrigger>
+        <DropdownContent align="start" className="max-h-[70vh] w-72 overflow-y-auto">
+          <DropdownLabel>Festivals</DropdownLabel>
+          {series.map((s) => (
+            <DropdownItem key={s.id} onSelect={() => openSeries(s.id)} className="py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{s.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {s.years.length} year{s.years.length === 1 ? '' : 's'} · {s.years[s.years.length - 1].festival.year}
+                  {s.years.length > 1 && `–${s.years[0].festival.year}`}
+                  {s.years.some((y) => y.status === 'current') && ' · Active'}
+                </p>
+              </div>
+              {s.id === current?.id && <Check className="text-primary" />}
             </DropdownItem>
-          </>
-        )}
-      </DropdownContent>
-    </Dropdown>
+          ))}
+          {canManage && (
+            <>
+              <DropdownSeparator />
+              <DropdownItem onSelect={() => navigate('/settings/festival?new=1')}>
+                <Plus className="h-4 w-4" /> New festival (different event)
+              </DropdownItem>
+            </>
+          )}
+        </DropdownContent>
+      </Dropdown>
+
+      <span className="hidden h-8 w-px bg-border sm:block" aria-hidden />
+
+      {/* Year */}
+      <Dropdown>
+        <DropdownTrigger asChild>
+          <button className="flex shrink-0 items-center gap-1 rounded-xl px-1.5 py-1.5 text-left transition hover:bg-muted sm:gap-1.5 sm:px-2" aria-label="Choose year" disabled={!festival}>
+            <div>
+              <p className="hidden text-[10px] font-bold uppercase tracking-widest text-muted-foreground sm:block">Year</p>
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <span className="tabular">{festival?.year ?? '—'}</span>
+                {status && <YearStatusPill status={status} className="hidden sm:inline" />}
+              </p>
+            </div>
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        </DropdownTrigger>
+        <DropdownContent align="start" className="max-h-[70vh] w-80 overflow-y-auto">
+          <DropdownLabel>{current?.name ?? 'Festival'} · available years</DropdownLabel>
+          {current?.years.map((y) => (
+            <DropdownItem key={y.festival.id} onSelect={() => selectFestival(y.festival.id)} className="items-start py-2">
+              <span className="mt-0.5 w-10 shrink-0 font-display text-base font-bold tabular">{y.festival.year}</span>
+              <div className="min-w-0 flex-1">
+                <YearStatusPill status={y.status} />
+                <p className="mt-1 text-xs leading-snug text-muted-foreground">{y.description}</p>
+              </div>
+              {y.festival.id === festival?.id && <Check className="mt-1 text-primary" />}
+            </DropdownItem>
+          ))}
+          {canManage && festival && (
+            <>
+              <DropdownSeparator />
+              {!hasNext && (
+                <DropdownItem onSelect={() => navigate('/settings/festival?next=1')}>
+                  <CalendarPlus className="h-4 w-4" /> Add {festival.year + 1} (carry forward)
+                </DropdownItem>
+              )}
+              {oldest && (
+                <DropdownItem onSelect={() => { selectFestival(oldest.id); navigate('/settings/festival?previous=1') }}>
+                  <History className="h-4 w-4" /> Add an earlier year ({oldest.year - 1})
+                </DropdownItem>
+              )}
+            </>
+          )}
+        </DropdownContent>
+      </Dropdown>
+    </div>
   )
 }
 
