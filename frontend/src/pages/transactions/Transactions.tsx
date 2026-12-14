@@ -8,11 +8,11 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { Pagination } from '@/components/common/Pagination'
 import { SearchBar } from '@/components/common/SearchBar'
 import { SOURCE_ICON, SOURCE_LABEL, TransactionRow } from '@/components/dashboard/RecentTransactions'
-import { DateInput } from '@/components/forms/DateInput'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { useFetch } from '@/hooks/useFetch'
@@ -184,16 +184,15 @@ export default function Transactions() {
         />
         <div className="flex flex-wrap gap-2">
           <SearchBar value={search} onChange={setSearch} placeholder="Search description or reference" />
-          <Select value={source} onChange={(e) => setSource(e.target.value as SourceType | '')} className="w-40" aria-label="Type">
-            <option value="">All types</option>
-            {Object.entries(SOURCE_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </Select>
-          <DateInput value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" aria-label="From date" />
-          <DateInput value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-40" aria-label="To date" />
+          <Select
+            value={source}
+            onValueChange={(v) => setSource(v as SourceType | '')}
+            className="w-40"
+            aria-label="Type"
+            options={[{ value: '', label: 'All types' }, ...Object.entries(SOURCE_LABEL).map(([v, l]) => ({ value: v, label: l }))]}
+          />
+          <DatePicker value={from} onChange={setFrom} max={to || undefined} clearable placeholder="From date" className="w-40" aria-label="From date" />
+          <DatePicker value={to} onChange={setTo} min={from || undefined} clearable placeholder="To date" className="w-40" aria-label="To date" />
         </div>
       </div>
 

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.common import AmountMixin, PaymentMode, clean_text
 
@@ -33,12 +34,31 @@ class CollectionCreate(AmountMixin):
     payment_reference: str | None = Field(default=None, max_length=80)
     collected_on: date | None = None
     notes: str | None = Field(default=None, max_length=500)
-    verify_now: bool = False  # treasurer recording cash in hand can verify immediately
+    verify_now: bool = False  # True = the money is in hand: save it as Collected
 
     @field_validator("payment_reference", "notes", mode="before")
     @classmethod
     def _strip(cls, v):
         return clean_text(v) if isinstance(v, str) else v
+
+
+class CollectionUpdate(BaseModel):
+    """Change a Chandha's status and/or amount. 'received' is shown as Collected."""
+
+    status: Literal["received", "pending", "cancelled"] | None = None
+    amount_paise: int | None = Field(default=None, gt=0, le=100_000_000_000, strict=True)
+    reason: str | None = Field(default=None, max_length=300)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return clean_text(v) if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _something(self):
+        if self.status is None and self.amount_paise is None:
+            raise ValueError("Send a status or an amount to change")
+        return self
 
 
 class CollectionReject(BaseModel):

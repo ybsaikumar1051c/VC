@@ -11,7 +11,7 @@ import { SearchBar } from '@/components/common/SearchBar'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Tabs } from '@/components/ui/misc'
 import { useFetch } from '@/hooks/useFetch'
 import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
@@ -119,14 +119,14 @@ export default function Expenses() {
         />
         <div className="flex gap-2">
           <SearchBar value={search} onChange={setSearch} placeholder="Search title, vendor, EX-…" />
-          <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-44" aria-label="Category">
-            <option value="">All categories</option>
-            {categories.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <Select
+            value={category}
+            onValueChange={setCategory}
+            className="w-44"
+            aria-label="Category"
+            align="end"
+            options={[{ value: '', label: 'All categories' }, ...(categories.data ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+          />
         </div>
       </div>
       <Card className="overflow-hidden">

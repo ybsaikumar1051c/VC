@@ -4,7 +4,7 @@ import type { Page, PaymentMode } from '@/types/user'
 import { http, withIdempotency } from './api'
 
 export interface CollectionFilters {
-  status?: CollectionStatus | ''
+  status?: CollectionStatus | 'cancelled' | ''
   payment_mode?: PaymentMode | ''
   search?: string
   donor_id?: string
@@ -18,6 +18,9 @@ export const collectionService = {
   list: (params: CollectionFilters) => http.get<Page<Collection>>('/collections', { params }),
   get: (id: string) => http.get<Collection>(`/collections/${id}`),
   create: (body: CollectionInput, idempotencyKey: string) => http.post<Collection>('/collections', body, withIdempotency(idempotencyKey)),
+  /** Collected ('received') / pending / cancelled, or a corrected amount. */
+  update: (id: string, body: { status?: 'received' | 'pending' | 'cancelled'; amount_paise?: number; reason?: string }) =>
+    http.patch<Collection>(`/collections/${id}`, body),
   verify: (id: string) => http.post<Collection>(`/collections/${id}/verify`),
   reject: (id: string, reason: string) => http.post<Collection>(`/collections/${id}/reject`, { reason }),
   receipts: (params: { search?: string; page?: number; page_size?: number }) => http.get<Page<Receipt>>('/collections/receipts', { params }),

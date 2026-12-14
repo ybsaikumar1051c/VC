@@ -6,7 +6,7 @@ type Variant = NonNullable<BadgeProps['variant']>
 /** Status always shows an icon + label, never colour alone. */
 const STATUS: Record<string, { label: string; variant: Variant; icon: typeof Clock; pulse?: boolean }> = {
   pending: { label: 'Pending', variant: 'warning', icon: Clock, pulse: true },
-  received: { label: 'Received', variant: 'success', icon: CheckCircle2 },
+  received: { label: 'Collected', variant: 'success', icon: CheckCircle2 },
   approved: { label: 'Approved', variant: 'info', icon: CheckCircle2 },
   paid: { label: 'Paid', variant: 'success', icon: Wallet },
   rejected: { label: 'Rejected', variant: 'destructive', icon: XCircle },

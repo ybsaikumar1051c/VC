@@ -6,7 +6,7 @@ from app.core.dependencies import FestivalContext, get_festival_context, require
 from app.core.permissions import Permission
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.collection import CollectionCreate, CollectionReject
+from app.schemas.collection import CollectionCreate, CollectionReject, CollectionUpdate
 from app.services import collection_service, receipt_service
 
 router = APIRouter(prefix="/collections", tags=["collections"])
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/collections", tags=["collections"])
 
 @router.get("")
 async def list_collections(
-    status_: Literal["pending", "received", "rejected", "reversed"] | None = Query(default=None, alias="status"),
+    status_: Literal["pending", "received", "rejected", "reversed", "cancelled"] | None = Query(default=None, alias="status"),
     payment_mode: Literal["cash", "upi", "bank_transfer", "cheque"] | None = None,
     search: str | None = Query(default=None, max_length=80),
     donor_id: str | None = None,
@@ -61,6 +61,17 @@ async def get_receipt(receipt_id: str, ctx: FestivalContext = Depends(get_festiv
 @router.get("/{collection_id}")
 async def get_collection(collection_id: str, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
     return await collection_service.get_collection(db, ctx, collection_id)
+
+
+@router.patch("/{collection_id}")
+async def update_collection(
+    collection_id: str,
+    payload: CollectionUpdate,
+    ctx: FestivalContext = Depends(require(Permission.COLLECTIONS_CREATE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Change a Chandha's status (received = Collected, pending, cancelled) or correct its amount."""
+    return await collection_service.update_collection(db, ctx, collection_id, payload)
 
 
 @router.post("/{collection_id}/verify")

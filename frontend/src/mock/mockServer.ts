@@ -331,10 +331,42 @@ const ops = {
     const c = db.collections.find((x) => x.id === id) ?? fail(404, 'not_found', 'Collection not found')
     requirePerm(c.festival_id, 'collections.verify')
     if (c.status !== 'pending') fail(400, 'bad_request', `Only pending collections can be verified (current: ${c.status})`)
+    ops.updateCollection(id, 'received')
+  },
+  /** Mirrors update_collection (015): reverse the live credit, re-post for the new amount; receipts follow. */
+  updateCollection(id: string, status?: string | null, amount?: number | null, reason?: string | null) {
+    const c = db.collections.find((x) => x.id === id) ?? fail(404, 'not_found', 'Collection not found')
+    requirePerm(c.festival_id, 'collections.create')
+    if (status && !['received', 'pending', 'cancelled'].includes(status)) fail(422, 'validation_error', 'Status must be received, pending or cancelled')
+    if (amount != null) positiveInt(amount)
+    const current = ['rejected', 'reversed'].includes(c.status) ? 'cancelled' : c.status
+    const target = status || current
+    const amt = amount ?? c.amount_paise
+    if (target === current && amt === c.amount_paise) return
+    const wasIn = c.status === 'received'
+    const note = reason?.trim() || null
     const donor = db.donors.find((d) => d.id === c.donor_id)!
-    patch('collections', 'collections', c, { status: 'received', verified_by: actor, verified_at: now(), collected_on: now().slice(0, 10) })
-    postLedger(c.festival_id, 'credit', c.amount_paise, 'collection', c.id, `COL:${c.id}`, `Chandha from ${donor.full_name}`, c.payment_mode)
-    issueReceipt(c.festival_id, 'collection', c.id, donor.full_name, c.amount_paise, c.payment_mode)
+    let live = db.transactions.find((t) => t.source_type === 'collection' && t.source_id === id && !db.transactions.some((r) => r.reversal_of === t.id))
+    if (live && !(target === 'received' && live.amount_paise === amt)) {
+      postLedger(c.festival_id, 'debit', live.amount_paise, 'reversal', id, `REV:${live.id}`,
+        `Reversal: ${note ?? (target === 'received' ? 'Chandha amount corrected' : target === 'pending' ? 'Chandha moved back to pending' : 'Chandha cancelled')}`, live.payment_mode, live.id)
+      const receipt = db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id && !r.cancelled_at)
+      if (receipt) patch('receipts', 'receipts', receipt, { cancelled_at: now(), cancel_reason: note ?? (target === 'received' ? 'Amount corrected' : 'Status changed') })
+      live = undefined
+    }
+    patch('collections', 'collections', c, {
+      amount_paise: amt,
+      status: target === 'cancelled' ? 'rejected' : target,
+      collected_on: target === 'received' && !wasIn ? now().slice(0, 10) : c.collected_on,
+      verified_by: target === 'received' ? (wasIn ? c.verified_by : actor) : target === 'cancelled' ? actor : null,
+      verified_at: target === 'received' ? (wasIn ? c.verified_at : now()) : target === 'cancelled' ? now() : null,
+      rejection_reason: target === 'cancelled' ? note ?? 'Cancelled' : null,
+    })
+    if (target === 'received' && !live) {
+      const n = db.transactions.filter((t) => t.source_type === 'collection' && t.source_id === id).length + 1
+      postLedger(c.festival_id, 'credit', amt, 'collection', id, `COL:${id}${n > 1 ? ':' + n : ''}`, `Chandha from ${donor.full_name}`, c.payment_mode)
+      issueReceipt(c.festival_id, 'collection', id, donor.full_name, amt, c.payment_mode)
+    }
   },
   reject(id: string, reason: string, at?: string, by?: string) {
     if (at) clock = at
@@ -796,7 +828,8 @@ function collectionDetail(id: string, fid: string) {
   const c = db.collections.find((x) => x.id === id && x.festival_id === fid) ?? fail(404, 'not_found', 'Collection not found')
   return {
     ...enrichCollection(c),
-    receipt: db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id) ?? null,
+    receipt: db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id && !r.cancelled_at)
+      ?? db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id) ?? null,
     transactions: db.transactions.filter((t) => t.source_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
     attachments: db.attachments.filter((f) => f.entity_type === 'collection' && f.entity_id === id),
   }
@@ -805,7 +838,7 @@ route('GET', '/collections', ({ fid, q }) => {
   const term = q.get('search')?.trim()
   const rows = db.collections
     .filter((c) => c.festival_id === fid)
-    .filter((c) => !q.get('status') || c.status === q.get('status'))
+    .filter((c) => !q.get('status') || (q.get('status') === 'cancelled' ? ['rejected', 'reversed'].includes(c.status) : c.status === q.get('status')))
     .filter((c) => !q.get('payment_mode') || c.payment_mode === q.get('payment_mode'))
     .filter((c) => !q.get('donor_id') || c.donor_id === q.get('donor_id'))
     .filter((c) => inRange(c.collected_on, q))
@@ -827,7 +860,7 @@ route('POST', '/collections', ({ fid, body, idem }) => {
   const id = ops.addCollection(fid, donorId, body.amount_paise, body.payment_mode, undefined, undefined, {
     reference, payment_reference: body.payment_reference || null, collected_on: body.collected_on || today(), notes: body.notes || null,
   })
-  if (body.verify_now && can(fid, 'collections.verify')) ops.verify(id)
+  if (body.verify_now) ops.updateCollection(id, 'received')
   return collectionDetail(id, fid)
 }, { perm: 'collections.create' })
 route('GET', '/collections/receipts', ({ fid, q }) => {
@@ -840,6 +873,12 @@ route('GET', '/collections/receipts/:id', ({ fid, params }) => {
   return { ...r, festival: { name: f.name, year: f.year, location: f.location } }
 })
 route('GET', '/collections/:id', ({ fid, params }) => collectionDetail(params[0], fid))
+route('PATCH', '/collections/:id', ({ fid, params, body }) => {
+  collectionDetail(params[0], fid)
+  if (body.status == null && body.amount_paise == null) fail(422, 'validation_error', 'Send a status or an amount to change')
+  ops.updateCollection(params[0], body.status ?? null, body.amount_paise ?? null, body.reason ?? null)
+  return collectionDetail(params[0], fid)
+}, { perm: 'collections.create' })
 route('POST', '/collections/:id/verify', ({ fid, params }) => {
   ops.verify(params[0])
   return collectionDetail(params[0], fid)

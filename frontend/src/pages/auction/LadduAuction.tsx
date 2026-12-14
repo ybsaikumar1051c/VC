@@ -12,7 +12,7 @@ import { AnimatedAmount, Page, riseIn, stagger } from '@/components/common/Motio
 import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { AmountInput } from '@/components/forms/AmountInput'
-import { DateInput } from '@/components/forms/DateInput'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Textarea } from '@/components/ui/input'
@@ -195,7 +195,7 @@ function CreateAuctionDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             <Controller control={control} name="base_price_paise" render={({ field }) => <AmountInput value={field.value} onChange={field.onChange} showWords={false} />} />
           </Field>
           <Field label="Auction date" required error={formState.errors.auction_date?.message}>
-            <DateInput {...register('auction_date')} />
+            <Controller control={control} name="auction_date" render={({ field }) => <DatePicker value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
           </Field>
         </div>
       </form>

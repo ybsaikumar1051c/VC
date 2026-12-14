@@ -1,10 +1,7 @@
-import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Check, Download, X } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useParams } from 'react-router-dom'
-import { toast } from 'sonner'
-import { celebrate } from '@/components/common/Celebration'
-import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ChandhaAmount, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
 import { ErrorState } from '@/components/common/EmptyState'
 import { Loader } from '@/components/common/Loader'
 import { Page } from '@/components/common/Motion'
@@ -17,7 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { downloadReceipt } from '@/lib/pdf'
-import { errorMessage } from '@/services/api'
 import { collectionService } from '@/services/collectionService'
 import { uploadService } from '@/services/uploadService'
 import { amountInWords, formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
@@ -28,31 +24,17 @@ export default function CollectionDetails() {
   const { id = '' } = useParams()
   const { can, festival } = useAuth()
   const { data: c, loading, error, reload } = useFetch(() => collectionService.get(id), [id])
-  const [rejectOpen, setRejectOpen] = useState(false)
-  const [verifying, setVerifying] = useState(false)
 
   if (loading && !c) return <Loader />
   if (error || !c) return <ErrorState message={error ?? 'Not found'} onRetry={reload} />
-
-  async function verify() {
-    setVerifying(true)
-    try {
-      await collectionService.verify(c!.id)
-      toast.success('Verified — credit posted and receipt issued')
-      celebrate()
-      notifyDataChanged()
-    } catch (e) {
-      toast.error(errorMessage(e))
-    } finally {
-      setVerifying(false)
-    }
-  }
+  const canEdit = can('collections.create')
+  const state = chandhaState(c.status)
 
   const steps = [
     { label: 'Recorded', by: c.collector?.full_name, at: c.created_at, done: true },
     c.status === 'rejected'
-      ? { label: 'Rejected', by: c.verifier?.full_name, at: c.verified_at, done: true, tone: 'bad' as const, note: c.rejection_reason }
-      : { label: 'Verified & posted to ledger', by: c.verifier?.full_name, at: c.verified_at, done: !!c.verified_at },
+      ? { label: 'Cancelled', by: c.verifier?.full_name, at: c.verified_at, done: true, tone: 'bad' as const, note: c.rejection_reason }
+      : { label: 'Collected & added to the balance', by: c.verifier?.full_name, at: c.verified_at, done: !!c.verified_at },
     ...(c.status === 'reversed' ? [{ label: 'Reversed', at: c.transactions?.find((t) => t.source_type === 'reversal')?.created_at, done: true, tone: 'bad' as const }] : []),
   ]
 
@@ -63,7 +45,8 @@ export default function CollectionDetails() {
         eyebrow={c.reference}
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {formatINR(c.amount_paise)} <StatusBadge status={c.status} className="text-sm" />
+            {canEdit && state !== 'cancelled' ? <ChandhaAmount c={c} size="lg" className="-ml-1.5 text-inherit" /> : formatINR(c.amount_paise)}
+            {canEdit ? <ChandhaStatusSelect c={c} /> : <StatusBadge status={state} className="text-sm" />}
           </span>
         }
         description={`From ${c.donor?.full_name} · ${formatDate(c.collected_on)}`}
@@ -73,16 +56,6 @@ export default function CollectionDetails() {
               <Button variant="outline" onClick={() => downloadReceipt({ ...c.receipt!, reference: c.reference }, festival)}>
                 <Download /> Receipt
               </Button>
-            )}
-            {c.status === 'pending' && can('collections.verify') && (
-              <>
-                <Button variant="outline" onClick={() => setRejectOpen(true)}>
-                  <X /> Reject
-                </Button>
-                <Button variant="success" onClick={verify} loading={verifying}>
-                  <Check /> Verify received
-                </Button>
-              </>
             )}
           </>
         }
@@ -105,7 +78,7 @@ export default function CollectionDetails() {
                 </DetailRow>
                 <DetailRow label="Payment mode">{PAYMENT_MODE_LABELS[c.payment_mode]}</DetailRow>
                 {c.payment_reference && <DetailRow label="Payment reference">{c.payment_reference}</DetailRow>}
-                <DetailRow label="Receipt">{c.receipt ? `${c.receipt.receipt_no}${c.receipt.cancelled_at ? ' (cancelled)' : ''}` : 'Issued when verified'}</DetailRow>
+                <DetailRow label="Receipt">{c.receipt ? `${c.receipt.receipt_no}${c.receipt.cancelled_at ? ' (cancelled)' : ''}` : 'Issued when collected'}</DetailRow>
                 {c.notes && <DetailRow label="Notes">{c.notes}</DetailRow>}
               </dl>
             </CardContent>
@@ -123,7 +96,7 @@ export default function CollectionDetails() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">Nothing posted yet — the credit is created when the collection is verified.</p>
+                <p className="text-sm text-muted-foreground">Nothing posted yet. The credit is added when the Chandha is marked Collected.</p>
               )}
             </CardContent>
           </Card>
@@ -158,25 +131,6 @@ export default function CollectionDetails() {
         </motion.div>
       </div>
 
-      <ConfirmDialog
-        open={rejectOpen}
-        onOpenChange={setRejectOpen}
-        title="Reject this collection?"
-        description="Nothing is posted to the ledger. The reason is kept in the audit log."
-        confirmLabel="Reject"
-        variant="destructive"
-        reasonLabel="Reason"
-        onConfirm={async (reason) => {
-          try {
-            await collectionService.reject(c.id, reason)
-            toast.success('Collection rejected')
-            notifyDataChanged()
-          } catch (e) {
-            toast.error(errorMessage(e))
-            throw e
-          }
-        }}
-      />
     </Page>
   )
 }

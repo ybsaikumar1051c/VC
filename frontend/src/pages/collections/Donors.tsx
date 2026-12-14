@@ -14,7 +14,8 @@ import { Pagination } from '@/components/common/Pagination'
 import { SearchBar } from '@/components/common/SearchBar'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Select, Textarea } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Avatar, Field, Tabs } from '@/components/ui/misc'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { useDebounced, usePagination } from '@/hooks/usePagination'
@@ -85,13 +86,14 @@ export default function Donors() {
         <Tabs id="donor-given" value={given} onChange={(v) => setParam('given', v)} options={GIVEN_TABS} />
         <div className="flex gap-2">
           <SearchBar value={search} onChange={setSearch} placeholder="Search name, phone or area" />
-          <Select value={sort} onChange={(e) => setParam('sort', e.target.value, 'name')} className="w-44" aria-label="Sort donors">
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </Select>
+          <Select
+            value={sort}
+            onValueChange={(v) => setParam('sort', v, 'name')}
+            className="w-44"
+            aria-label="Sort donors"
+            align="end"
+            options={SORTS.map((s) => ({ value: s.value, label: s.label }))}
+          />
         </div>
       </div>
 

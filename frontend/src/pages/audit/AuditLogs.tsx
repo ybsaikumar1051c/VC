@@ -7,7 +7,7 @@ import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Pagination } from '@/components/common/Pagination'
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Avatar } from '@/components/ui/misc'
 import { useFetch } from '@/hooks/useFetch'
 import { usePagination } from '@/hooks/usePagination'
@@ -53,18 +53,25 @@ export default function AuditLogs() {
     <Page>
       <PageHeader title="Audit log" description="Every change to festival records, captured by the database itself. Entries cannot be edited or deleted." />
       <div className="flex flex-wrap gap-2">
-        <Select value={table} onChange={(e) => setTable(e.target.value)} className="w-44" aria-label="Record type">
-          <option value="">All records</option>
-          {Object.entries(TABLES).map(([k, v]) => (
-            <option key={k} value={k}>{v}</option>
-          ))}
-        </Select>
-        <Select value={action} onChange={(e) => setAction(e.target.value)} className="w-36" aria-label="Action">
-          <option value="">All actions</option>
-          <option value="INSERT">Created</option>
-          <option value="UPDATE">Updated</option>
-          <option value="DELETE">Deleted</option>
-        </Select>
+        <Select
+          value={table}
+          onValueChange={setTable}
+          className="w-44"
+          aria-label="Record type"
+          options={[{ value: '', label: 'All records' }, ...Object.entries(TABLES).map(([k, v]) => ({ value: k, label: v }))]}
+        />
+        <Select
+          value={action}
+          onValueChange={setAction}
+          className="w-36"
+          aria-label="Action"
+          options={[
+            { value: '', label: 'All actions' },
+            { value: 'INSERT', label: 'Created' },
+            { value: 'UPDATE', label: 'Updated' },
+            { value: 'DELETE', label: 'Deleted' },
+          ]}
+        />
       </div>
 
       {error && !data ? (

@@ -46,11 +46,34 @@ def test_treasurer_verify_calls_ledger_rpc(client, fake_db):
     assert response.json()["status"] == "received"
 
 
-def test_verify_now_only_for_verifiers(client, fake_db):
-    client.post("/api/v1/collections", headers=headers("member-token"), json=_new_collection(verify_now=True))
+def test_verify_now_saves_as_collected(client, fake_db):
+    created = client.post("/api/v1/collections", headers=headers("member-token"), json=_new_collection(verify_now=True)).json()
+    assert fake_db.rpc_calls == [("update_collection", {"p_collection": created["id"], "p_status": "received"})]
+    assert created["status"] == "received"
+
+
+def test_member_can_change_status_and_amount(client, fake_db):
+    created = client.post("/api/v1/collections", headers=headers("member-token"), json=_new_collection()).json()
+    url = f"/api/v1/collections/{created['id']}"
+    response = client.patch(url, headers=headers("member-token"), json={"status": "received", "amount_paise": 110100})
+    assert response.status_code == 200
+    assert response.json()["status"] == "received" and response.json()["amount_paise"] == 110100
+    response = client.patch(url, headers=headers("member-token"), json={"status": "cancelled", "reason": "Duplicate"})
+    assert response.json()["status"] == "rejected"
+    assert fake_db.rpc_calls[-1] == (
+        "update_collection",
+        {"p_collection": created["id"], "p_status": "cancelled", "p_amount_paise": None, "p_reason": "Duplicate"},
+    )
+
+
+def test_update_collection_validates(client, fake_db):
+    created = client.post("/api/v1/collections", headers=headers(), json=_new_collection()).json()
+    url = f"/api/v1/collections/{created['id']}"
+    assert client.patch(url, headers=headers(), json={}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"status": "verified"}).status_code == 422
+    for bad in (0, -5, 10.5, "100"):
+        assert client.patch(url, headers=headers(), json={"amount_paise": bad}).status_code == 422, bad
     assert fake_db.rpc_calls == []
-    client.post("/api/v1/collections", headers=headers("treasurer-token"), json=_new_collection(verify_now=True))
-    assert [c[0] for c in fake_db.rpc_calls] == ["verify_collection"]
 
 
 def test_reject_requires_reason(client):

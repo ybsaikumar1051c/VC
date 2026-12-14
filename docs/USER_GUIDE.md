@@ -17,13 +17,15 @@ Admins can adjust what treasurers and members may do under **Committee → Permi
 ## Chandha (donations)
 
 1. Tap **Record Chandha**. Pick the donor (or add a new one with name, phone and area), enter the amount, and choose cash, UPI, bank transfer or cheque. For UPI or bank transfers, add the transaction ID.
-2. Choose the **Status**. Pick **Collected** if the money is already in the treasurer's hand; it enters the ledger and gets a receipt straight away (only the treasurer and admin can pick this). Otherwise pick **Pending**: it doesn't count in the balance yet. **Save & add another** keeps the form open for the next donor.
-3. Once the treasurer has the money (cash handed over, or the UPI credit seen in the bank app), they open the pending entry and tap **Verify**. It becomes **Received**, a receipt number is issued, and the amount enters the ledger.
+2. Choose the **Status**. Pick **Collected** if the money is in hand: it is added to the balance with a receipt straight away. Pick **Pending** if the donor has promised but not paid yet: it doesn't count in the balance. **Save & add another** keeps the form open for the next donor.
+3. In the **Chandha** list, every row has a status dropdown (**Collected**, **Pending**, **Cancelled**) and the amount can be clicked to correct it. Change a Pending one to Collected when the money comes in.
 
-You don't enter a date. The app records it for you: the day the entry is saved as Collected, or the day a pending entry is verified.
+You don't enter a date. The app records it for you: the day the Chandha is marked Collected.
+
+Corrections never rewrite the ledger. Changing the amount of a collected Chandha, moving it back to Pending, or cancelling it adds a reversal entry, and the old receipt is cancelled; a corrected amount gets a new receipt. Chandha has no separate verify step; bills still go through approve and pay under **Expenses**.
 4. Tap **Receipt** to download a PDF for the donor.
 
-If an entry was wrong, the treasurer **rejects** it (when still pending) or **reverses** it in the Ledger (when already received). Nothing is ever deleted, so the history stays honest.
+If a Chandha was wrong, set it to **Cancelled** or correct the amount from the list. Nothing is ever deleted, so the history stays honest.
 
 ## Laddu auction
 

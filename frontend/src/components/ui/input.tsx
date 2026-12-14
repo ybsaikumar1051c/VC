@@ -14,24 +14,9 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttribu
 ))
 Textarea.displayName = 'Textarea'
 
-const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...props }, ref) => (
-  <select
-    ref={ref}
-    className={cn(
-      inputClass,
-      'select-chevron appearance-none pr-9',
-      className,
-    )}
-    {...props}
-  >
-    {children}
-  </select>
-))
-Select.displayName = 'Select'
-
 const Label = React.forwardRef<HTMLLabelElement, React.LabelHTMLAttributes<HTMLLabelElement>>(({ className, ...props }, ref) => (
   <label ref={ref} className={cn('text-sm font-medium leading-none text-foreground/90', className)} {...props} />
 ))
 Label.displayName = 'Label'
 
-export { Input, Label, Select, Textarea }
+export { Input, Label, Textarea }

@@ -16,7 +16,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Select, Textarea } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Avatar, Field, Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
@@ -307,20 +308,44 @@ function SponsorDialog({ sponsor, onClose, onSaved }: { sponsor: Sponsorship | '
           </datalist>
         </Field>
         <Field label="Type" htmlFor="sp-kind">
-          <Select id="sp-kind" {...form.register('kind')}>
-            <option value="in_kind">In kind (item or service)</option>
-            <option value="cash">Cash</option>
-          </Select>
+          <Controller
+            control={form.control}
+            name="kind"
+            render={({ field }) => (
+              <Select
+                id="sp-kind"
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                options={[
+                  { value: 'in_kind', label: 'In kind', hint: 'An item or a service' },
+                  { value: 'cash', label: 'Cash' },
+                ]}
+              />
+            )}
+          />
         </Field>
         <Field label="Value (approx.)" htmlFor="sp-value">
           <Controller control={form.control} name="value_paise" render={({ field }) => <AmountInput id="sp-value" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
         </Field>
         <Field label="Status" htmlFor="sp-status">
-          <Select id="sp-status" {...form.register('status')}>
-            <option value="pledged">To confirm</option>
-            <option value="fulfilled">Fulfilled</option>
-            <option value="cancelled">Cancelled</option>
-          </Select>
+          <Controller
+            control={form.control}
+            name="status"
+            render={({ field }) => (
+              <Select
+                id="sp-status"
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                options={[
+                  { value: 'pledged', label: 'To confirm' },
+                  { value: 'fulfilled', label: 'Fulfilled' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                ]}
+              />
+            )}
+          />
         </Field>
         <Field label="Notes" htmlFor="sp-notes" className="sm:col-span-2">
           <Textarea id="sp-notes" {...form.register('notes')} />

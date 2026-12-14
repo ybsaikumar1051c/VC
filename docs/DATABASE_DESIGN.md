@@ -51,6 +51,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 |---|---|---|
 | `create_festival` | first user, then admin | Festival + admin membership + categories + opening credit |
 | `activate_festival` | `settings.manage` | Switches the active festival |
+| `update_collection` | `collections.create` | set Collected / Pending / Cancelled or a new amount: reverses the live credit, posts a new one (`COL:<id>:n`), cancels and re-issues the receipt |
 | `verify_collection` | `collections.verify` | pending → received, sets `collected_on` to the verification date (IST), credit, receipt |
 | `reject_collection` | `collections.verify` | pending → rejected (reason required) |
 | `close_auction` / `cancel_auction` | `auctions.manage` | Picks the highest bid / cancels |

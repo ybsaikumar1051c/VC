@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { AmountInput } from '@/components/forms/AmountInput'
-import { DateInput } from '@/components/forms/DateInput'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
@@ -133,7 +133,7 @@ export default function AddExpense() {
                   />
                 </Field>
                 <Field label="Bill date" required error={errors.expense_date?.message}>
-                  <DateInput max={todayISO()} {...register('expense_date')} />
+                  <Controller control={control} name="expense_date" render={({ field }) => <DatePicker max={todayISO()} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
                 </Field>
               </div>
               <Field label="Details">

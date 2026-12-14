@@ -8,7 +8,7 @@ from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.permissions import Permission
 from app.database.supabase_client import SupabaseClient
-from app.schemas.collection import CollectionCreate, DonorCreate, DonorUpdate
+from app.schemas.collection import CollectionCreate, CollectionUpdate, DonorCreate, DonorUpdate
 from app.schemas.common import Page
 from app.services._query import page_of, safe_search
 from app.utils.dates import today_ist
@@ -121,7 +121,9 @@ async def list_collections(
         "select": COLLECTION_SELECT,
         "order": "created_at.desc",
     }
-    if status:
+    if status == "cancelled":
+        params["status"] = "in.(rejected,reversed)"
+    elif status:
         params["status"] = f"eq.{status}"
     if payment_mode:
         params["payment_mode"] = f"eq.{payment_mode}"
@@ -153,7 +155,15 @@ async def get_collection(db: SupabaseClient, ctx: FestivalContext, collection_id
     if not row:
         raise NotFoundError("Collection not found")
     row["receipt"] = await db.select_one(
-        "receipts", ctx.token, {"source_type": "eq.collection", "source_id": f"eq.{collection_id}", "select": "*"}
+        "receipts",
+        ctx.token,
+        {
+            "source_type": "eq.collection",
+            "source_id": f"eq.{collection_id}",
+            "select": "*",
+            # the live receipt first; cancelled ones (after a correction) after it
+            "order": "cancelled_at.asc.nullsfirst,issued_at.desc",
+        },
     )
     row["transactions"], _ = await db.select(
         "transactions", ctx.token, {"source_id": f"eq.{collection_id}", "select": "*", "order": "created_at.asc"}
@@ -202,14 +212,31 @@ async def create_collection(
             return await get_collection(db, ctx, existing["id"])
         raise
 
-    if payload.verify_now and ctx.can(Permission.COLLECTIONS_VERIFY):
-        await db.rpc("verify_collection", ctx.token, {"p_collection": row["id"]})
+    if payload.verify_now:
+        await db.rpc("update_collection", ctx.token, {"p_collection": row["id"], "p_status": "received"})
     return await get_collection(db, ctx, row["id"])
 
 
 async def verify_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str) -> dict[str, Any]:
     validate_uuid(collection_id)
     await db.rpc("verify_collection", ctx.token, {"p_collection": collection_id})
+    return await get_collection(db, ctx, collection_id)
+
+
+async def update_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str, payload: CollectionUpdate) -> dict[str, Any]:
+    """Set Collected / Pending / Cancelled or correct the amount. The database reverses
+    and re-posts ledger credits and receipts, so the ledger is never edited."""
+    validate_uuid(collection_id)
+    exists = await db.select_one(
+        "collections", ctx.token, {"id": f"eq.{collection_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "id"}
+    )
+    if not exists:
+        raise NotFoundError("Collection not found")
+    await db.rpc(
+        "update_collection",
+        ctx.token,
+        {"p_collection": collection_id, "p_status": payload.status, "p_amount_paise": payload.amount_paise, "p_reason": payload.reason},
+    )
     return await get_collection(db, ctx, collection_id)
 
 

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { PAGE_SIZE_OPTIONS } from '@/hooks/usePagination'
 import { cn } from '@/lib/utils'
@@ -29,21 +30,17 @@ export function Pagination({
           {from.toLocaleString('en-IN')}–{to.toLocaleString('en-IN')} of {total.toLocaleString('en-IN')}
         </p>
         {onPageSizeChange && (
-          <label className="flex items-center gap-2 text-muted-foreground">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <span className="hidden sm:inline">Rows per page</span>
-            <select
-              value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="select-chevron h-8 appearance-none rounded-lg border border-input bg-card py-0 pl-2.5 pr-8 text-sm font-medium text-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+            <Select
+              size="sm"
+              value={String(pageSize)}
+              onValueChange={(v) => onPageSizeChange(Number(v))}
+              className="w-[5.5rem] font-medium text-foreground"
               aria-label="Rows per page"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n.toLocaleString('en-IN')}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={PAGE_SIZE_OPTIONS.map((n) => ({ value: String(n), label: n.toLocaleString('en-IN') }))}
+            />
+          </div>
         )}
       </div>
       {pages > 1 && (

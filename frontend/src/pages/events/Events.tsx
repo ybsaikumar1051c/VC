@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
@@ -23,11 +23,12 @@ import { CardsSkeleton } from '@/components/common/Loader'
 import { Page, riseIn, stagger } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import { DateInput } from '@/components/forms/DateInput'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Select, Textarea } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Field, Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
@@ -321,19 +322,25 @@ function EventDialog({ event, onClose, onSaved, defaultDate }: { event: Festival
           <Input id="ev-title" autoFocus placeholder="e.g. Ganesh pratishtapana" {...form.register('title')} />
         </Field>
         <Field label="Type" htmlFor="ev-kind">
-          <Select id="ev-kind" {...form.register('kind')}>
-            {Object.entries(EVENT_KIND_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
+          <Controller
+            control={form.control}
+            name="kind"
+            render={({ field }) => (
+              <Select
+                id="ev-kind"
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                options={Object.entries(EVENT_KIND_LABEL).map(([value, label]) => ({ value: value as Values['kind'], label, icon: EVENT_ICON[value as keyof typeof EVENT_ICON] }))}
+              />
+            )}
+          />
         </Field>
         <Field label="Remind before (days)" htmlFor="ev-remind" error={errors.remind_days_before?.message} hint="0 = on the day">
           <Input id="ev-remind" type="number" min={0} max={60} {...form.register('remind_days_before')} />
         </Field>
         <Field label="Date" htmlFor="ev-date" required error={errors.event_date?.message}>
-          <DateInput id="ev-date" {...form.register('event_date')} />
+          <Controller control={form.control} name="event_date" render={({ field }) => <DatePicker id="ev-date" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
         </Field>
         <Field label="Time" htmlFor="ev-time">
           <Input id="ev-time" type="time" {...form.register('start_time')} />

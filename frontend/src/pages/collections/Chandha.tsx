@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Check, Download, HandCoins, Plus, X } from 'lucide-react'
+import { Download, HandCoins, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { celebrate } from '@/components/common/Celebration'
-import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ChandhaAmount, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
 import { Page } from '@/components/common/Motion'
@@ -13,56 +12,45 @@ import { SearchBar } from '@/components/common/SearchBar'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Avatar, Tabs } from '@/components/ui/misc'
-import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
+import { useFetch } from '@/hooks/useFetch'
 import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
 import { downloadCSV, rupees } from '@/lib/csv'
 import { errorMessage } from '@/services/api'
 import { collectionService } from '@/services/collectionService'
-import type { Collection, CollectionStatus } from '@/types/collection'
+import type { Collection } from '@/types/collection'
 import type { PaymentMode } from '@/types/user'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate } from '@/utils/date'
 
-const STATUS_TABS: { value: CollectionStatus | ''; label: string }[] = [
+type StatusTab = '' | 'received' | 'pending' | 'cancelled'
+
+const STATUS_TABS: { value: StatusTab; label: string }[] = [
   { value: '', label: 'All' },
+  { value: 'received', label: 'Collected' },
   { value: 'pending', label: 'Pending' },
-  { value: 'received', label: 'Received' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'reversed', label: 'Reversed' },
+  { value: 'cancelled', label: 'Cancelled' },
 ]
+const STATUS_LABEL = { received: 'Collected', pending: 'Pending', cancelled: 'Cancelled' } as const
 
 export default function Chandha() {
   const [params, setParams] = useSearchParams()
-  const status = (params.get('status') ?? '') as CollectionStatus | ''
+  const raw = params.get('status') ?? ''
+  // old links (?status=rejected / reversed) land on Cancelled
+  const status: StatusTab = raw === 'rejected' || raw === 'reversed' ? 'cancelled' : (STATUS_TABS.some((t) => t.value === raw) ? raw : '') as StatusTab
   const [mode, setMode] = useState<PaymentMode | ''>('')
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
   const { page, setPage, pageSize, setPageSize } = usePagination(`${status}|${mode}|${q}`, 'collections')
   const { can } = usePermissions()
-  const [rejecting, setRejecting] = useState<Collection | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const canEdit = can('collections.create')
 
   const { data, loading, error, refreshing, reload } = useFetch(
     () => collectionService.list({ status, payment_mode: mode, search: q, page, page_size: pageSize }),
     [status, mode, q, page, pageSize],
   )
-
-  async function verify(c: Collection) {
-    setBusyId(c.id)
-    try {
-      await collectionService.verify(c.id)
-      toast.success(`${formatINR(c.amount_paise)} from ${c.donor?.full_name} confirmed`, { description: 'Credit posted to the ledger and receipt issued.' })
-      celebrate()
-      notifyDataChanged()
-    } catch (e) {
-      toast.error(errorMessage(e))
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   async function exportCsv() {
     try {
@@ -70,7 +58,7 @@ export default function Chandha() {
       downloadCSV(
         `chandha-${status || 'all'}.csv`,
         ['Date', 'Reference', 'Donor', 'Area', 'Amount (Rs)', 'Mode', 'Status', 'Collected by'],
-        all.items.map((c) => [c.collected_on, c.reference, c.donor?.full_name, c.donor?.area, rupees(c.amount_paise), PAYMENT_MODE_LABELS[c.payment_mode], c.status, c.collector?.full_name]),
+        all.items.map((c) => [c.collected_on, c.reference, c.donor?.full_name, c.donor?.area, rupees(c.amount_paise), PAYMENT_MODE_LABELS[c.payment_mode], STATUS_LABEL[chandhaState(c.status)], c.collector?.full_name]),
       )
     } catch (e) {
       toast.error(errorMessage(e))
@@ -95,35 +83,24 @@ export default function Chandha() {
     },
     { key: 'date', header: 'Date', cell: (c) => <span className="text-muted-foreground">{formatDate(c.collected_on)}</span> },
     { key: 'mode', header: 'Mode', cell: (c) => PAYMENT_MODE_LABELS[c.payment_mode] },
-    { key: 'status', header: 'Status', cell: (c) => <StatusBadge status={c.status} /> },
-    { key: 'amount', header: 'Amount', align: 'right', cell: (c) => <span className="font-semibold tabular">{formatINR(c.amount_paise)}</span> },
-    ...(can('collections.verify')
-      ? [
-          {
-            key: 'actions',
-            header: '',
-            align: 'right' as const,
-            cell: (c: Collection) =>
-              c.status === 'pending' ? (
-                <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Button size="sm" variant="success" loading={busyId === c.id} onClick={() => verify(c)}>
-                    <Check /> Verify
-                  </Button>
-                  <Button size="icon-sm" variant="ghost" onClick={() => setRejecting(c)} aria-label="Reject">
-                    <X />
-                  </Button>
-                </div>
-              ) : null,
-          },
-        ]
-      : []),
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (c) => (canEdit ? <ChandhaStatusSelect c={c} /> : <StatusBadge status={chandhaState(c.status)} />),
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      cell: (c) => (canEdit && chandhaState(c.status) !== 'cancelled' ? <ChandhaAmount c={c} /> : <span className="font-semibold tabular">{formatINR(c.amount_paise)}</span>),
+    },
   ]
 
   return (
     <Page>
       <PageHeader
         title="Chandha collections"
-        description="Every donation starts as pending and reaches the ledger only after the treasurer verifies the money."
+        description="Change a status or click an amount to correct it. Collected Chandha is added to the balance with a receipt."
         actions={
           <>
             <Button variant="outline" onClick={exportCsv}>
@@ -149,14 +126,13 @@ export default function Chandha() {
         />
         <div className="flex gap-2">
           <SearchBar value={search} onChange={setSearch} placeholder="Search donor or CH- reference" />
-          <Select value={mode} onChange={(e) => setMode(e.target.value as PaymentMode | '')} className="w-36" aria-label="Payment mode">
-            <option value="">All modes</option>
-            {Object.entries(PAYMENT_MODE_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </Select>
+          <Select
+            value={mode}
+            onValueChange={(v) => setMode(v as PaymentMode | '')}
+            className="w-36"
+            aria-label="Payment mode"
+            options={[{ value: '', label: 'All modes' }, ...Object.entries(PAYMENT_MODE_LABELS).map(([v, l]) => ({ value: v, label: l }))]}
+          />
         </div>
       </div>
 
@@ -186,7 +162,7 @@ export default function Chandha() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{c.donor?.full_name}</p>
                   <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    <StatusBadge status={c.status} /> {formatDate(c.collected_on)}
+                    <StatusBadge status={chandhaState(c.status)} /> {formatDate(c.collected_on)}
                   </div>
                 </div>
                 <p className="font-semibold tabular">{formatINR(c.amount_paise)}</p>
@@ -213,26 +189,6 @@ export default function Chandha() {
         {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
 
-      <ConfirmDialog
-        open={!!rejecting}
-        onOpenChange={(o) => !o && setRejecting(null)}
-        title="Reject this collection?"
-        description={rejecting ? `${formatINR(rejecting.amount_paise)} from ${rejecting.donor?.full_name}. Nothing is posted to the ledger.` : undefined}
-        confirmLabel="Reject"
-        variant="destructive"
-        reasonLabel="Reason"
-        reasonPlaceholder="e.g. Duplicate entry, money not received"
-        onConfirm={async (reason) => {
-          try {
-            await collectionService.reject(rejecting!.id, reason)
-            toast.success('Collection rejected')
-            notifyDataChanged()
-          } catch (e) {
-            toast.error(errorMessage(e))
-            throw e
-          }
-        }}
-      />
     </Page>
   )
 }

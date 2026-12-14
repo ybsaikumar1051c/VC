@@ -125,6 +125,13 @@ class FakeSupabase:
 
     async def rpc(self, function, token, args=None):
         self.rpc_calls.append((function, args or {}))
+        if function == "update_collection":
+            for row in self.tables.get("collections", []):
+                if row["id"] == args["p_collection"]:
+                    if args.get("p_status"):
+                        row["status"] = {"cancelled": "rejected"}.get(args["p_status"], args["p_status"])
+                    if args.get("p_amount_paise"):
+                        row["amount_paise"] = args["p_amount_paise"]
         if function == "verify_collection":
             for row in self.tables.get("collections", []):
                 if row["id"] == args["p_collection"]:

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from '@/components/ui/dropdown'
-import { Input, Select } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Avatar, Field } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
@@ -234,11 +235,23 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           <Input id="inv-email" type="email" autoComplete="off" {...form.register('email')} />
         </Field>
         <Field label="Role" htmlFor="inv-role" hint="Treasurers verify money and pay bills. Members record collections, bids and expenses.">
-          <Select id="inv-role" {...form.register('role_code')}>
-            <option value="member">Member</option>
-            <option value="treasurer">Treasurer</option>
-            <option value="admin">Admin</option>
-          </Select>
+          <Controller
+            control={form.control}
+            name="role_code"
+            render={({ field }) => (
+              <Select
+                id="inv-role"
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                options={[
+                  { value: 'member', label: 'Member', hint: 'Records Chandha, bids and expenses' },
+                  { value: 'treasurer', label: 'Treasurer', hint: 'Approves and pays bills' },
+                  { value: 'admin', label: 'Admin', hint: 'Full control, members and settings' },
+                ]}
+              />
+            )}
+          />
         </Field>
       </form>
     </Dialog>

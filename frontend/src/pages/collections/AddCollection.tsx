@@ -71,22 +71,21 @@ const DEFAULTS: Values = {
   payment_mode: 'cash',
   payment_reference: '',
   notes: '',
-  verify_now: false,
+  verify_now: true,
 }
 
 export default function AddCollection() {
-  const { can, festival } = useAuth()
+  const { festival } = useAuth()
   const navigate = useNavigate()
   // One idempotency key per form fill: retries and double-taps can't create duplicates.
   const [idemKey, setIdemKey] = useState(newIdempotencyKey)
   const [saved, setSaved] = useState<Collection | null>(null)
   const [savedCount, setSavedCount] = useState(0)
   const submitMode = useRef<'done' | 'another'>('done')
-  const canVerify = can('collections.verify')
 
   const { control, register, handleSubmit, watch, setValue, reset, formState } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { ...DEFAULTS, verify_now: canVerify },
+    defaultValues: DEFAULTS,
   })
   const mode = watch('payment_mode')
   const newDonor = watch('newDonor')
@@ -122,7 +121,7 @@ export default function AddCollection() {
           payment_mode: v.payment_mode,
           payment_reference: v.payment_reference || null,
           notes: v.notes || null,
-          verify_now: v.verify_now && canVerify,
+          verify_now: v.verify_now,
         },
         idemKey,
       )
@@ -130,7 +129,7 @@ export default function AddCollection() {
       if (submitMode.current === 'another') {
         // Ready for the next donor: keep mode, date and status; clear the rest.
         toast.success(`${formatINR(result.amount_paise)} from ${result.donor?.full_name ?? 'donor'} saved`, {
-          description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Pending verification by the treasurer',
+          description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Saved as pending. Change it to Collected from the Chandha list when the money comes in.',
         })
         setSavedCount((n) => n + 1)
         reset({ ...DEFAULTS, payment_mode: v.payment_mode, verify_now: v.verify_now })
@@ -146,14 +145,14 @@ export default function AddCollection() {
   })
 
   function another() {
-    reset({ ...DEFAULTS, verify_now: canVerify })
+    reset(DEFAULTS)
     setIdemKey(newIdempotencyKey())
     setSaved(null)
   }
 
   return (
     <Page>
-      <PageHeader backTo="/collections" title="Record Chandha" description="Enter the donation exactly as collected. The treasurer confirms it before it reaches the ledger." />
+      <PageHeader backTo="/collections" title="Record Chandha" description="Enter the donation exactly as collected. Collected Chandha is added to the balance with a receipt straight away." />
 
       <AnimatePresence mode="wait">
         {saved ? (
@@ -178,7 +177,7 @@ export default function AddCollection() {
                   {saved.status === 'received' ? (
                     <>Verified and posted to the ledger. Receipt <span className="font-semibold text-foreground">{saved.receipt?.receipt_no}</span> issued.</>
                   ) : (
-                    <>Saved as <span className="font-semibold text-amber-600">pending</span>. It will reach the ledger once the treasurer verifies it.</>
+                    <>Saved as <span className="font-semibold text-amber-600">pending</span>. Set it to Collected from the Chandha list when the money comes in.</>
                   )}
                 </p>
                 <p className="text-xs text-muted-foreground">Reference {saved.reference}</p>
@@ -333,18 +332,16 @@ export default function AddCollection() {
                         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Status">
                           {STATUSES.map((st) => {
                             const active = field.value === st.value
-                            const disabled = st.value && !canVerify
                             return (
                               <motion.button
                                 key={st.label}
                                 type="button"
                                 role="radio"
                                 aria-checked={active}
-                                disabled={disabled}
-                                whileTap={disabled ? undefined : { scale: 0.96 }}
+                                whileTap={{ scale: 0.96 }}
                                 onClick={() => field.onChange(st.value)}
                                 className={cn(
-                                  'relative flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                  'relative flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-semibold transition-colors',
                                   active ? (st.value ? 'border-success text-success' : 'border-amber-500 text-amber-600 dark:text-amber-400') : 'hover:bg-accent/50',
                                 )}
                               >
@@ -358,15 +355,13 @@ export default function AddCollection() {
                       )}
                     />
                     <p className="mt-1.5 text-xs text-muted-foreground">
-                      {!canVerify
-                        ? 'Saved as pending. The treasurer marks it collected after checking the money.'
-                        : watch('verify_now')
-                          ? 'Money is in hand: posts to the ledger and issues a receipt now.'
-                          : 'Not checked yet: the treasurer verifies it later from Chandha → Pending.'}
+                      {watch('verify_now')
+                        ? 'Money is in hand: added to the balance with a receipt now.'
+                        : 'Money not in hand yet. Change it to Collected from the Chandha list later.'}
                     </p>
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                      {canVerify && watch('verify_now') ? `Date recorded automatically: ${formatDate(todayISO())}` : 'Date recorded automatically when it is marked collected'}
+                      {watch('verify_now') ? `Date recorded automatically: ${formatDate(todayISO())}` : 'Date recorded automatically when it is marked collected'}
                     </p>
                   </Field>
                   <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting && submitMode.current === 'done'} disabled={formState.isSubmitting} onClick={() => (submitMode.current = 'done')}>

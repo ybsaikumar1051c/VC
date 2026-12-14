@@ -150,16 +150,16 @@ export default function Dashboard() {
 
           {/* Summary tiles */}
           <motion.div variants={stagger} className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-            <SummaryCard label="Chandha received" paise={data.totals.collections_paise} icon={HandCoins} tone="saffron" to="/collections?status=received" hint={<><AnimatedCount value={data.totals.donor_count} /> donors</>} delta={yearDelta(data.totals.collections_paise, last?.collections_paise, lastLabel)} />
+            <SummaryCard label="Chandha collected" paise={data.totals.collections_paise} icon={HandCoins} tone="saffron" to="/collections?status=received" hint={<><AnimatedCount value={data.totals.donor_count} /> donors</>} delta={yearDelta(data.totals.collections_paise, last?.collections_paise, lastLabel)} />
             <SummaryCard label="Auction income" paise={data.totals.auctions_paise} icon={Gavel} tone="violet" to="/auction" hint={data.totals.open_auctions ? `${data.totals.open_auctions} auction open now` : 'No auction open'} delta={yearDelta(data.totals.auctions_paise, last?.auctions_paise, lastLabel)} />
             <SummaryCard label="Expenses paid" paise={data.totals.debits_paise} icon={TrendingDown} tone="rose" to="/expenses?status=paid" hint={`${data.totals.pending_expenses_count} awaiting approval/payment`} delta={yearDelta(data.totals.debits_paise, last?.expenses_paise, lastLabel, false)} />
             <SummaryCard
-              label="Pending verification"
+              label="Pending Chandha"
               paise={data.totals.pending_collections_paise}
               icon={Clock}
               tone="blue"
               to="/collections?status=pending"
-              hint={`${data.totals.pending_collections_count} collection${data.totals.pending_collections_count === 1 ? '' : 's'} not yet confirmed`}
+              hint={`${data.totals.pending_collections_count} Chandha${data.totals.pending_collections_count === 1 ? '' : 's'} not collected yet`}
             />
           </motion.div>
 
@@ -241,10 +241,10 @@ export default function Dashboard() {
                   <TaskLink
                     to="/collections?status=pending"
                     icon={HandCoins}
-                    title="Verify collections"
+                    title="Pending Chandha"
                     count={data.totals.pending_collections_count}
                     amount={data.totals.pending_collections_paise}
-                    show={can('collections.verify')}
+                    show={can('collections.create')}
                   />
                   <TaskLink to="/expenses?status=pending" icon={ReceiptIndianRupee} title="Approve / pay expenses" count={data.totals.pending_expenses_count} amount={data.totals.pending_expenses_paise} show={can('expenses.approve') || can('expenses.pay')} />
                   <TaskLink to="/auction" icon={Gavel} title="Open auctions" count={data.totals.open_auctions} show />

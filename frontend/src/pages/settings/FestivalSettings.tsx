@@ -11,12 +11,13 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Page, riseIn, stagger } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { AmountInput } from '@/components/forms/AmountInput'
-import { DateInput } from '@/components/forms/DateInput'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input, Select } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { Field, Switch } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
@@ -177,14 +178,14 @@ export default function FestivalSettings() {
                     <Input id="f-loc" {...form.register('location')} />
                   </Field>
                   <Field label="Chavithi date" htmlFor="f-date">
-                    <DateInput id="f-date" {...form.register('festival_date')} />
+                    <Controller control={form.control} name="festival_date" render={({ field }) => <DatePicker id="f-date" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
                   </Field>
                   <div />
                   <Field label="Period starts" htmlFor="f-start" error={form.formState.errors.start_date?.message} required>
-                    <DateInput id="f-start" {...form.register('start_date')} />
+                    <Controller control={form.control} name="start_date" render={({ field }) => <DatePicker id="f-start" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
                   </Field>
                   <Field label="Period ends" htmlFor="f-end" error={form.formState.errors.end_date?.message} required>
-                    <DateInput id="f-end" {...form.register('end_date')} />
+                    <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="f-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
                   </Field>
                 </fieldset>
                 {canManage && (
@@ -438,10 +439,10 @@ function CreateFestivalForm({ onDone }: { onDone: () => void }) {
         <Input id="c-loc" placeholder="e.g. Gandhi Nagar, Hyderabad" {...form.register('location')} />
       </Field>
       <Field label="Period starts" htmlFor="c-start" error={errors.start_date?.message} required>
-        <DateInput id="c-start" {...form.register('start_date')} />
+        <Controller control={form.control} name="start_date" render={({ field }) => <DatePicker id="c-start" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Period ends" htmlFor="c-end" error={errors.end_date?.message} required>
-        <DateInput id="c-end" {...form.register('end_date')} />
+        <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="c-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Opening balance (carried from last year)" htmlFor="c-open" hint="Posted once to the ledger as an opening credit." className="sm:col-span-2">
         <Controller control={form.control} name="opening_balance_paise" render={({ field }) => <AmountInput id="c-open" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
@@ -546,13 +547,13 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
         <Input id="n-year" type="number" {...form.register('year')} />
       </Field>
       <Field label="Chavithi date" htmlFor="n-date" hint="Leave blank if not fixed yet">
-        <DateInput id="n-date" {...form.register('festival_date')} />
+        <Controller control={form.control} name="festival_date" render={({ field }) => <DatePicker id="n-date" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Period starts" htmlFor="n-start" error={errors.start_date?.message} required>
-        <DateInput id="n-start" {...form.register('start_date')} />
+        <Controller control={form.control} name="start_date" render={({ field }) => <DatePicker id="n-start" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Period ends" htmlFor="n-end" error={errors.end_date?.message} required>
-        <DateInput id="n-end" {...form.register('end_date')} />
+        <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="n-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Location / mandapam" htmlFor="n-loc" className="sm:col-span-2">
         <Input id="n-loc" {...form.register('location')} />
@@ -607,13 +608,13 @@ function LinkPreviousForm({ options, onDone }: { options: Festival[]; onDone: ()
   return (
     <div className="space-y-4">
       <Field label="Previous year's festival" htmlFor="l-prev">
-        <Select id="l-prev" value={choice} onChange={(e) => setChoice(e.target.value)}>
-          {sorted.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name} ({formatDate(f.start_date)})
-            </option>
-          ))}
-        </Select>
+        <Select
+          id="l-prev"
+          value={choice}
+          onValueChange={setChoice}
+          placeholder="Choose a year"
+          options={sorted.map((f) => ({ value: f.id, label: f.name, hint: `Starts ${formatDate(f.start_date)}` }))}
+        />
       </Field>
       <Button className="w-full" onClick={link} loading={busy} disabled={!choice}>
         <Link2 /> Link years
@@ -678,13 +679,13 @@ function AddPreviousForm({ before, onDone }: { before: Festival; onDone: () => v
         <Input id="p-year" type="number" {...form.register('year')} />
       </Field>
       <Field label="Chavithi date" htmlFor="p-date">
-        <DateInput id="p-date" {...form.register('festival_date')} />
+        <Controller control={form.control} name="festival_date" render={({ field }) => <DatePicker id="p-date" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Period starts" htmlFor="p-start" error={errors.start_date?.message} required>
-        <DateInput id="p-start" {...form.register('start_date')} />
+        <Controller control={form.control} name="start_date" render={({ field }) => <DatePicker id="p-start" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Period ends" htmlFor="p-end" error={errors.end_date?.message} required>
-        <DateInput id="p-end" {...form.register('end_date')} />
+        <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="p-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm sm:col-span-2">
         <span>

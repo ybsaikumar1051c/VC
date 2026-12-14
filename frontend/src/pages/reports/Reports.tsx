@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { ArrowRight, CalendarRange, FileBarChart, HandCoins, ReceiptIndianRupee, Scale } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ErrorState } from '@/components/common/EmptyState'
@@ -76,9 +77,9 @@ export function RangeBar({ from, to, onFrom, onTo }: { from: string; to: string;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Period</span>
-      <input type="date" value={from} onChange={(e) => onFrom(e.target.value)} className="h-9 rounded-lg border bg-card px-2" aria-label="From" />
+      <DatePicker value={from} onChange={onFrom} max={to || undefined} clearable size="sm" placeholder="Start" className="w-40" aria-label="From" />
       <span className="text-muted-foreground">to</span>
-      <input type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className="h-9 rounded-lg border bg-card px-2" aria-label="To" />
+      <DatePicker value={to} onChange={onTo} min={from || undefined} clearable size="sm" placeholder="End" className="w-40" aria-label="To" />
       {(from || to) && (
         <button
           onClick={() => {
