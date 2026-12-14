@@ -95,7 +95,7 @@ export default function CollectionReport() {
                   <CardTitle>Received by payment mode</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <BarList rows={data.by_mode.map((m) => ({ label: PAYMENT_MODE_LABELS[m.payment_mode], value: m.amount_paise, sub: `${m.count} receipts` }))} />
+                  <BarList empty="No money received in this period." rows={data.by_mode.map((m) => ({ label: PAYMENT_MODE_LABELS[m.payment_mode], value: m.amount_paise, sub: `${m.count} receipts` }))} />
                 </CardContent>
               </Card>
             </motion.div>
@@ -105,7 +105,7 @@ export default function CollectionReport() {
                   <CardTitle>Received by area</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <BarList rows={data.by_area.map((a) => ({ label: a.area, value: a.amount_paise, sub: `${a.count} receipts` }))} />
+                  <BarList empty="No money received in this period." rows={data.by_area.map((a) => ({ label: a.area, value: a.amount_paise, sub: `${a.count} receipts` }))} />
                 </CardContent>
               </Card>
             </motion.div>
@@ -117,6 +117,7 @@ export default function CollectionReport() {
                   <CardTitle>Top donors</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  {!data.top_donors.length && <p className="py-6 text-center text-sm text-muted-foreground">No verified Chandha in this period.</p>}
                   <ol className="space-y-2">
                     {data.top_donors.map((d, i) => (
                       <li key={d.donor_id} className="flex items-center gap-3 rounded-xl bg-muted/40 p-2.5">

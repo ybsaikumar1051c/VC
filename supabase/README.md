@@ -13,6 +13,7 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `007_receipts_and_files.sql` | `receipts` (numbered `VF/<year>/000001`), `file_attachments` |
 | `008_audit_logs.sql` | `audit_logs` and the audit trigger on 13 tables |
 | `009_security_policies.sql` | RLS policies and grants for `anon` / `authenticated` |
+| `010_dashboard_period_window.sql` | Dashboard cash-flow chart shows a finished festival's final 30 days |
 
 ## Apply
 
@@ -40,6 +41,10 @@ psql "$DATABASE_URL" -f supabase/seed.sql
 ```
 
 Don't run the seed on a production project that already has real data.
+
+## Dummy data (optional)
+
+`dummy_data.sql` fills the **active festival** with 100 donors and their Chandha (88 verified, 9 pending, 2 rejected, 1 reversed), 4 auctions and 13 expenses in various states, dated inside the festival period. It goes through the same functions as the app, so the ledger and receipts are consistent. It does nothing if the festival already has donors. **Demo only:** never run it on a festival with real money.
 
 ## Auth settings
 

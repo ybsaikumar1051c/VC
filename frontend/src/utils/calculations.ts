@@ -17,16 +17,24 @@ export function percent(part: number, whole: number): number {
 }
 
 /** Fill gaps so a daily series has one point per day (for smooth charts). */
-export function fillDailySeries<T extends { date: string }>(rows: T[], days: number, make: (date: string) => T): T[] {
+export function fillDailySeries<T extends { date: string }>(rows: T[], days: number, make: (date: string) => T, endDate?: string | null): T[] {
   const byDate = new Map(rows.map((r) => [r.date.slice(0, 10), r]))
   const out: T[] = []
-  const end = new Date()
+  const end = endDate ? new Date(`${endDate.slice(0, 10)}T00:00:00`) : new Date()
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i)
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     out.push(byDate.get(key) ?? make(key))
   }
   return out
+}
+
+/** Last day of the dashboard's 30-day window: today, or the festival's last day once it has ended. */
+export function seriesEndDate(festivalEnd: string | null | undefined): string | null {
+  if (!festivalEnd) return null
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return festivalEnd < today ? festivalEnd : null
 }
 
 /** Running balance over a chronological list of entries. */

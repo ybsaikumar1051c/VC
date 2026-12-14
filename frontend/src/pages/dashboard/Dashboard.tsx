@@ -36,7 +36,7 @@ function greeting() {
 
 export default function Dashboard() {
   const { me, festival, can } = useAuth()
-  const { data, daily, loading, error, reload } = useDashboard()
+  const { data, daily, periodEnded, loading, error, reload } = useDashboard()
   const days = daysUntil(festival?.festival_date)
   const firstName = me?.user.full_name.split(' ')[0] ?? ''
 
@@ -156,7 +156,7 @@ export default function Dashboard() {
               <Card className="h-full">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-primary" /> Cash flow, last 30 days
+                    <TrendingUp className="h-4 w-4 text-primary" /> Cash flow, {periodEnded ? 'final 30 days of the festival' : 'last 30 days'}
                   </CardTitle>
                   <CardDescription>Daily money in (credits) and out (debits) from the ledger</CardDescription>
                 </CardHeader>

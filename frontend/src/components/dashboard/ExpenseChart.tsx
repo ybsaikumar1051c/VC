@@ -64,9 +64,18 @@ export function ExpenseChart({ data, height }: { data: Row[]; height?: number })
 }
 
 /** Generic single-hue horizontal bar list (used by reports). */
-export function BarList({ rows, format = formatINR }: { rows: { label: string; value: number; sub?: string }[]; format?: (paise: number) => string }) {
+export function BarList({
+  rows,
+  format = formatINR,
+  empty = 'Nothing to show yet.',
+}: {
+  rows: { label: string; value: number; sub?: string }[]
+  format?: (paise: number) => string
+  empty?: string
+}) {
   const c = useChartColors()
   const max = Math.max(1, ...rows.map((r) => r.value))
+  if (!rows.length) return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
   return (
     <ul className="space-y-3">
       {rows.map((r, i) => (

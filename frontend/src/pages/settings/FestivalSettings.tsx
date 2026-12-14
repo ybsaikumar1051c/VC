@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
 import { CalendarHeart, CheckCircle2, MapPin, PartyPopper, Plus, Save, Star } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -42,7 +43,15 @@ export default function FestivalSettings() {
   const canManage = can('settings.manage')
   const noFestival = !me?.memberships.length
   const { data: festivals } = useFetch(() => memberService.festivals(), [])
-  const [creating, setCreating] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreatingState] = useState(params.get('new') === '1')
+  const setCreating = (open: boolean) => {
+    setCreatingState(open)
+    if (!open && params.has('new')) setParams({}, { replace: true })
+  }
+  useEffect(() => {
+    if (params.get('new') === '1') setCreatingState(true)
+  }, [params])
   const [activating, setActivating] = useState(false)
 
   const form = useForm<FestivalForm>({ resolver: zodResolver(festivalSchema) })
@@ -71,7 +80,17 @@ export default function FestivalSettings() {
 
   return (
     <Page>
-      <PageHeader title="Settings" description={noFestival ? 'Create your first festival to start recording Chandha.' : undefined} />
+      <PageHeader
+        title="Settings"
+        description={noFestival ? 'Create your first festival to start recording Chandha.' : undefined}
+        actions={
+          !noFestival && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> New festival
+            </Button>
+          )
+        }
+      />
       {!noFestival && <SettingsTabs />}
 
       {noFestival ? (

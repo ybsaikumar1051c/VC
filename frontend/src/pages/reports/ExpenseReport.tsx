@@ -153,6 +153,7 @@ export default function ExpenseReport() {
                 <CardTitle>By status</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-3">
+                {!data.by_status.length && <p className="text-sm text-muted-foreground">No expenses submitted in this period.</p>}
                 {data.by_status.map((s) => (
                   <div key={s.status} className="rounded-xl bg-muted/50 px-4 py-3">
                     <StatusBadge status={s.status} />

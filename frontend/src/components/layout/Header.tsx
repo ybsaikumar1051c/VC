@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, FlaskConical, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
+import { Check, ChevronDown, FlaskConical, LogOut, Moon, Plus, RotateCcw, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/misc'
@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { DEMO_MODE } from '@/lib/config'
 import { cn } from '@/lib/utils'
 import { demoUsers, resetDemoData } from '@/mock/mockServer'
+import { formatShortDate } from '@/utils/date'
 import { ROLE_STYLES } from '@/utils/permissions'
 import { Logo } from './Logo'
 
@@ -45,7 +46,7 @@ export function Header() {
             <button className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-muted">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{festival?.name ?? 'No festival'}</p>
-                <p className="truncate text-xs text-muted-foreground">{festival?.location ?? 'Select a festival'}</p>
+                <p className="truncate text-xs text-muted-foreground">{festival ? festival.location || `${formatShortDate(festival.start_date)} – ${formatShortDate(festival.end_date)}` : 'Create or pick a festival'}</p>
               </div>
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
@@ -67,7 +68,9 @@ export function Header() {
             {membership?.permissions.includes('settings.manage') && (
               <>
                 <DropdownSeparator />
-                <DropdownItem onSelect={() => navigate('/settings/festival')}>+ New festival</DropdownItem>
+                <DropdownItem onSelect={() => navigate('/settings/festival?new=1')}>
+                  <Plus className="h-4 w-4" /> New festival
+                </DropdownItem>
               </>
             )}
           </DropdownContent>

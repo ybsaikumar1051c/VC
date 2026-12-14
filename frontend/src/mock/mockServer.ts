@@ -528,10 +528,12 @@ route('GET', '/dashboard', ({ fid }) => {
   const { out } = netByOrigin(fid)
   const cols = db.collections.filter((c) => c.festival_id === fid)
   const exps = db.expenses.filter((e) => e.festival_id === fid)
-  const since = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
+  const fest = db.festivals.find((f) => f.id === fid)
+  const until = fest && fest.end_date < today() ? fest.end_date : today()
+  const since = new Date(new Date(`${until}T00:00:00Z`).getTime() - 29 * 86400000).toISOString().slice(0, 10)
   const daily = new Map<string, { date: string; credits_paise: number; debits_paise: number }>()
   for (const t of db.transactions) {
-    if (t.festival_id !== fid || t.transaction_date < since) continue
+    if (t.festival_id !== fid || t.transaction_date < since || t.transaction_date > until) continue
     const d = daily.get(t.transaction_date) ?? { date: t.transaction_date, credits_paise: 0, debits_paise: 0 }
     if (t.direction === 'credit') d.credits_paise += t.amount_paise
     else d.debits_paise += t.amount_paise

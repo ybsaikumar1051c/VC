@@ -62,6 +62,11 @@ export function CollectionChart({ data }: { data: Point[] }) {
             </tbody>
           </table>
         </div>
+      ) : totalIn + totalOut === 0 ? (
+        <div className="flex h-64 flex-col items-center justify-center gap-1 rounded-xl border border-dashed text-center">
+          <p className="text-sm font-medium">No money in or out in this period</p>
+          <p className="text-xs text-muted-foreground">Verified Chandha, paid auctions and paid expenses appear here.</p>
+        </div>
       ) : (
         <div className="h-64 w-full" role="img" aria-label={`Cash flow over 30 days: ${formatINR(totalIn * 100)} in, ${formatINR(totalOut * 100)} out`}>
           <ResponsiveContainer>
