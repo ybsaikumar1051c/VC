@@ -30,11 +30,12 @@ class SupabaseClient:
     # ------------------------------------------------------------------ helpers
     def _headers(self, token: str | None, *, service: bool = False, extra: Mapping[str, str] | None = None) -> dict[str, str]:
         key = self.settings.supabase_service_role_key if service else self.settings.supabase_anon_key
-        headers = {
-            "apikey": key,
-            "Authorization": f"Bearer {key if service else token}",
-            "Content-Type": "application/json",
-        }
+        headers = {"apikey": key, "Content-Type": "application/json"}
+        # New-style keys (sb_publishable_… / sb_secret_…) are not JWTs and must not be
+        # sent as a Bearer token; Supabase reads them from the apikey header alone.
+        bearer = key if service else token
+        if bearer and not bearer.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {bearer}"
         if extra:
             headers.update(extra)
         return headers
