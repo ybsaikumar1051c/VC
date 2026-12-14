@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { useLocation, useOutlet } from 'react-router-dom'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { Loader } from '@/components/common/Loader'
 import { Header } from './Header'
 import { MobileNavigation } from './MobileNavigation'
@@ -19,9 +20,12 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-12">
-          <Suspense fallback={<Loader className="py-24" />}>
-            <div key={location.pathname}>{outlet}</div>
-          </Suspense>
+          {/* Keyed so a crashed page recovers as soon as you navigate elsewhere. */}
+          <ErrorBoundary key={location.pathname}>
+            <Suspense fallback={<Loader className="py-24" />}>
+              <div>{outlet}</div>
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
       <MobileNavigation />
