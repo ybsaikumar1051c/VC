@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Banknote, Building2, CheckCircle2, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
+import { Banknote, Building2, CheckCircle2, Clock, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -14,7 +14,7 @@ import { DateInput } from '@/components/forms/DateInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
-import { Field, Switch } from '@/components/ui/misc'
+import { Field } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged } from '@/hooks/useFetch'
 import { downloadReceipt } from '@/lib/pdf'
@@ -61,6 +61,11 @@ const schema = z
   })
 type Values = z.infer<typeof schema>
 
+const STATUSES = [
+  { value: true, label: 'Collected', icon: CheckCircle2 },
+  { value: false, label: 'Pending', icon: Clock },
+] as const
+
 const DEFAULTS: Values = {
   donor: null,
   newDonor: null,
@@ -78,6 +83,8 @@ export default function AddCollection() {
   // One idempotency key per form fill: retries and double-taps can't create duplicates.
   const [idemKey, setIdemKey] = useState(newIdempotencyKey)
   const [saved, setSaved] = useState<Collection | null>(null)
+  const [savedCount, setSavedCount] = useState(0)
+  const submitMode = useRef<'done' | 'another'>('done')
   const canVerify = can('collections.verify')
 
   const { control, register, handleSubmit, watch, setValue, reset, formState } = useForm<Values>({
@@ -123,8 +130,19 @@ export default function AddCollection() {
         },
         idemKey,
       )
-      setSaved(result)
       notifyDataChanged()
+      if (submitMode.current === 'another') {
+        // Ready for the next donor: keep mode, date and status; clear the rest.
+        toast.success(`${formatINR(result.amount_paise)} from ${result.donor?.full_name ?? 'donor'} saved`, {
+          description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Pending verification by the treasurer',
+        })
+        setSavedCount((n) => n + 1)
+        reset({ ...DEFAULTS, payment_mode: v.payment_mode, collected_on: v.collected_on, verify_now: v.verify_now })
+        setIdemKey(newIdempotencyKey())
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      setSaved(result)
       if (result.status === 'received') celebrate()
     } catch (e) {
       toast.error(errorMessage(e))
@@ -316,24 +334,68 @@ export default function AddCollection() {
             <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
               <Card>
                 <CardContent className="space-y-4 pt-5">
-                  {canVerify && (
+                  <Field label="Status" required>
                     <Controller
                       control={control}
                       name="verify_now"
                       render={({ field }) => (
-                        <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-success/8 p-3">
-                          <Switch checked={field.value} onCheckedChange={field.onChange} className="mt-0.5" />
-                          <span>
-                            <span className="block text-sm font-semibold">Money is in hand — verify now</span>
-                            <span className="text-xs text-muted-foreground">Posts the credit and issues a receipt immediately.</span>
-                          </span>
-                        </label>
+                        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Status">
+                          {STATUSES.map((st) => {
+                            const active = field.value === st.value
+                            const disabled = st.value && !canVerify
+                            return (
+                              <motion.button
+                                key={st.label}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                disabled={disabled}
+                                whileTap={disabled ? undefined : { scale: 0.96 }}
+                                onClick={() => field.onChange(st.value)}
+                                className={cn(
+                                  'relative flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                                  active ? (st.value ? 'border-success text-success' : 'border-amber-500 text-amber-600 dark:text-amber-400') : 'hover:bg-accent/50',
+                                )}
+                              >
+                                {active && <motion.span layoutId="collection-status" className={cn('absolute inset-0 rounded-xl ring-2', st.value ? 'bg-success/8 ring-success' : 'bg-amber-500/8 ring-amber-500')} />}
+                                <st.icon className="relative h-5 w-5" />
+                                <span className="relative">{st.label}</span>
+                              </motion.button>
+                            )
+                          })}
+                        </div>
                       )}
                     />
-                  )}
-                  <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting}>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {!canVerify
+                        ? 'Saved as pending. The treasurer marks it collected after checking the money.'
+                        : watch('verify_now')
+                          ? 'Money is in hand: posts to the ledger and issues a receipt now.'
+                          : 'Not checked yet: the treasurer verifies it later from Chandha → Pending.'}
+                    </p>
+                  </Field>
+                  <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting && submitMode.current === 'done'} disabled={formState.isSubmitting} onClick={() => (submitMode.current = 'done')}>
                     Save collection
                   </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="w-full"
+                    loading={formState.isSubmitting && submitMode.current === 'another'}
+                    disabled={formState.isSubmitting}
+                    onClick={() => {
+                      submitMode.current = 'another'
+                      void onSubmit()
+                    }}
+                  >
+                    <Plus /> Save & add another
+                  </Button>
+                  {savedCount > 0 && (
+                    <motion.p key={savedCount} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-center text-xs font-medium text-success">
+                      {savedCount} saved in this session
+                    </motion.p>
+                  )}
                   <Button asChild variant="ghost" className="w-full">
                     <Link to="/collections">Cancel</Link>
                   </Button>
