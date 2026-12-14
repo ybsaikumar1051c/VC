@@ -5,7 +5,7 @@ from app.core.permissions import Permission
 from app.core.security import CurrentUser, get_current_user
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalUpdate
+from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalPrevious, FestivalUpdate
 from app.services import audit_service, member_service
 
 router = APIRouter(tags=["settings"])
@@ -32,6 +32,22 @@ async def start_next_festival(
     return await member_service.start_next_festival(db, ctx, payload)
 
 
+@router.post("/settings/festival/previous", status_code=status.HTTP_201_CREATED)
+async def add_previous_festival(
+    payload: FestivalPrevious,
+    ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Add an earlier year before this festival (donors copied back so old amounts can be entered)."""
+    return await member_service.add_previous_festival(db, ctx, payload)
+
+
+@router.post("/settings/festival/carry-forward")
+async def carry_forward_balance(ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)), db: SupabaseClient = Depends(get_db)):
+    """Bring last year's closing balance into this festival as its opening balance."""
+    return await member_service.carry_forward_balance(db, ctx)
+
+
 @router.post("/settings/festival/link-previous")
 async def link_previous_festival(
     payload: FestivalLink,
@@ -40,6 +56,12 @@ async def link_previous_festival(
 ):
     """Mark another festival as last year's edition of this one and match donors by phone."""
     return await member_service.link_previous_festival(db, ctx, payload)
+
+
+@router.post("/settings/festival/unlink-previous")
+async def unlink_previous_festival(ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)), db: SupabaseClient = Depends(get_db)):
+    """Undo a wrong previous-year link (ledger entries are kept)."""
+    return await member_service.unlink_previous_festival(db, ctx)
 
 
 @router.patch("/settings/festival")

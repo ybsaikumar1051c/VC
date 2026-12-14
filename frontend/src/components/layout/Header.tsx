@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, FlaskConical, LogOut, Moon, Plus, RotateCcw, Sun, User } from 'lucide-react'
+import { Check, FlaskConical, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/misc'
@@ -8,9 +8,9 @@ import { useAuth } from '@/hooks/useAuth'
 import { DEMO_MODE } from '@/lib/config'
 import { cn } from '@/lib/utils'
 import { demoUsers, resetDemoData } from '@/mock/mockServer'
-import { formatShortDate } from '@/utils/date'
 import { ROLE_STYLES } from '@/utils/permissions'
 import { Logo } from './Logo'
+import { FestivalYearSwitcher, ReminderBell } from './YearSwitcher'
 
 export function useTheme() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
@@ -29,7 +29,7 @@ export function useTheme() {
 }
 
 export function Header() {
-  const { me, membership, festival, selectFestival, signOut, signInDemo } = useAuth()
+  const { me, membership, signOut, signInDemo } = useAuth()
   const { dark, toggle } = useTheme()
   const navigate = useNavigate()
 
@@ -40,41 +40,7 @@ export function Header() {
           <Logo compact />
         </div>
 
-        {/* Festival switcher */}
-        <Dropdown>
-          <DropdownTrigger asChild>
-            <button className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-left transition hover:bg-muted">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{festival?.name ?? 'No festival'}</p>
-                <p className="truncate text-xs text-muted-foreground">{festival ? festival.location || `${formatShortDate(festival.start_date)} – ${formatShortDate(festival.end_date)}` : 'Create or pick a festival'}</p>
-              </div>
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-            </button>
-          </DropdownTrigger>
-          <DropdownContent align="start" className="w-72">
-            <DropdownLabel>Your festivals</DropdownLabel>
-            {me?.memberships.map((m) => (
-              <DropdownItem key={m.festival.id} onSelect={() => selectFestival(m.festival.id)}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{m.festival.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {m.role_name}
-                    {m.festival.is_active && ' · Active'}
-                  </p>
-                </div>
-                {m.festival.id === festival?.id && <Check className="text-primary" />}
-              </DropdownItem>
-            ))}
-            {membership?.permissions.includes('settings.manage') && (
-              <>
-                <DropdownSeparator />
-                <DropdownItem onSelect={() => navigate('/settings/festival?new=1')}>
-                  <Plus className="h-4 w-4" /> New festival
-                </DropdownItem>
-              </>
-            )}
-          </DropdownContent>
-        </Dropdown>
+        <FestivalYearSwitcher />
 
         <div className="ml-auto flex items-center gap-1.5">
           {DEMO_MODE && (
@@ -114,6 +80,8 @@ export function Header() {
               </DropdownContent>
             </Dropdown>
           )}
+
+          <ReminderBell />
 
           <button
             onClick={toggle}

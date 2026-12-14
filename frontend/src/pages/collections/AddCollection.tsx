@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Banknote, Building2, CheckCircle2, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
 import { Page } from '@/components/common/Motion'
@@ -21,6 +21,7 @@ import { downloadReceipt } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { collectionService } from '@/services/collectionService'
+import { donorService } from '@/services/donorService'
 import type { Collection, Donor } from '@/types/collection'
 import type { PaymentMode } from '@/types/user'
 import { newIdempotencyKey } from '@/utils/calculations'
@@ -89,6 +90,23 @@ export default function AddCollection() {
   const amount = watch('amount_paise')
   const lastYear = pickedDonor?.previous_total_paise ?? null
   const errors = formState.errors
+
+  // Opened from a donor profile or a sponsor: /collections/new?donor=<id>&amount=<paise>
+  const [search] = useSearchParams()
+  useEffect(() => {
+    const donorId = search.get('donor')
+    const preset = Number(search.get('amount'))
+    if (Number.isInteger(preset) && preset > 0) setValue('amount_paise', preset)
+    if (!donorId) return
+    let cancelled = false
+    donorService
+      .get(donorId)
+      .then((d) => !cancelled && setValue('donor', d, { shouldValidate: true }))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [search, setValue])
 
   const onSubmit = handleSubmit(async (v) => {
     try {

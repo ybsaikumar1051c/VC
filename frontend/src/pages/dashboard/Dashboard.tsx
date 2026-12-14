@@ -4,8 +4,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   Clock,
+  BellRing,
   Gavel,
   HandCoins,
+  Handshake,
   Plus,
   ReceiptIndianRupee,
   Sparkles,
@@ -18,6 +20,7 @@ import { CollectionChart } from '@/components/dashboard/CollectionChart'
 import { ExpenseChart } from '@/components/dashboard/ExpenseChart'
 import { RecentTransactions } from '@/components/dashboard/RecentTransactions'
 import { SummaryCard, yearDelta } from '@/components/dashboard/SummaryCard'
+import { CollectedByYear, LadduWinners, SponsorsCard, UpcomingEvents } from '@/components/dashboard/YearHighlights'
 import { CardsSkeleton } from '@/components/common/Loader'
 import { ErrorState } from '@/components/common/EmptyState'
 import { AnimatedAmount, AnimatedCount, Page, riseIn, stagger } from '@/components/common/Motion'
@@ -27,6 +30,7 @@ import { Skeleton } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { useDashboard } from '@/hooks/useDashboard'
 import { useFetch } from '@/hooks/useFetch'
+import { useReminders } from '@/lib/reminders'
 import { reportService } from '@/services/reportService'
 import { formatINR } from '@/utils/currency'
 import { daysUntil, formatDate } from '@/utils/date'
@@ -45,6 +49,9 @@ export default function Dashboard() {
   const curIdx = years?.findIndex((y) => y.is_current) ?? -1
   const last = curIdx > 0 ? years![curIdx - 1] : undefined
   const lastLabel = last ? String(last.year) : undefined
+  const current = curIdx >= 0 ? years![curIdx] : undefined
+  const { events, reminders } = useReminders()
+  const sponsorsToConfirm = current?.sponsors?.filter((s) => s.status === 'pledged').length ?? 0
 
   return (
     <Page>
@@ -156,6 +163,16 @@ export default function Dashboard() {
             />
           </motion.div>
 
+          {/* Every year + what's coming up */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <motion.div variants={riseIn} className="lg:col-span-2">
+              {years && years.length ? <CollectedByYear years={years} /> : <Skeleton className="h-full min-h-64 w-full rounded-2xl" />}
+            </motion.div>
+            <motion.div variants={riseIn}>
+              <UpcomingEvents events={events} festivalDate={festival?.festival_date} />
+            </motion.div>
+          </div>
+
           {/* Charts */}
           <div className="grid gap-4 lg:grid-cols-3">
             <motion.div variants={riseIn} className="lg:col-span-2">
@@ -181,6 +198,16 @@ export default function Dashboard() {
                   <ExpenseChart data={data.expense_by_category.slice(0, 6)} />
                 </CardContent>
               </Card>
+            </motion.div>
+          </div>
+
+          {/* Laddu winners and sponsors, every year */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <motion.div variants={riseIn}>
+              <LadduWinners years={years ?? []} />
+            </motion.div>
+            <motion.div variants={riseIn}>
+              <SponsorsCard year={current} lastYear={last} />
             </motion.div>
           </div>
 
@@ -221,7 +248,9 @@ export default function Dashboard() {
                   />
                   <TaskLink to="/expenses?status=pending" icon={ReceiptIndianRupee} title="Approve / pay expenses" count={data.totals.pending_expenses_count} amount={data.totals.pending_expenses_paise} show={can('expenses.approve') || can('expenses.pay')} />
                   <TaskLink to="/auction" icon={Gavel} title="Open auctions" count={data.totals.open_auctions} show />
-                  <TaskLink to="/donors" icon={UsersRound} title="Donors registered" count={data.totals.donor_count} show />
+                  <TaskLink to="/donors?given=no&sort=last_year" icon={UsersRound} title="Donors not given yet" count={data.totals.donor_count - (current?.giver_count ?? 0)} show={!!current} />
+                  <TaskLink to="/sponsors" icon={Handshake} title="Sponsors to confirm" count={sponsorsToConfirm} show />
+                  <TaskLink to="/events" icon={BellRing} title="Reminders due" count={reminders.length} show />
                 </CardContent>
               </Card>
             </motion.div>

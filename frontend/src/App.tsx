@@ -17,6 +17,9 @@ const Chandha = lazy(() => import('@/pages/collections/Chandha'))
 const AddCollection = lazy(() => import('@/pages/collections/AddCollection'))
 const CollectionDetails = lazy(() => import('@/pages/collections/CollectionDetails'))
 const Donors = lazy(() => import('@/pages/collections/Donors'))
+const DonorProfile = lazy(() => import('@/pages/collections/DonorProfile'))
+const Sponsors = lazy(() => import('@/pages/sponsors/Sponsors'))
+const Events = lazy(() => import('@/pages/events/Events'))
 const LadduAuction = lazy(() => import('@/pages/auction/LadduAuction'))
 const AuctionDetails = lazy(() => import('@/pages/auction/AuctionDetails'))
 const AddBid = lazy(() => import('@/pages/auction/AddBid'))
@@ -66,6 +69,9 @@ export default function App() {
             <Route path="collections/new" element={<Guard permission="collections.create"><AddCollection /></Guard>} />
             <Route path="collections/:id" element={<CollectionDetails />} />
             <Route path="donors" element={<Donors />} />
+            <Route path="donors/:id" element={<DonorProfile />} />
+            <Route path="sponsors" element={<Sponsors />} />
+            <Route path="events" element={<Events />} />
 
             <Route path="auction" element={<LadduAuction />} />
             <Route path="auction/winners" element={<AuctionWinners />} />

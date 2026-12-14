@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { CalendarHeart, CalendarPlus, CheckCircle2, History, Link2, MapPin, PartyPopper, Plus, Save, Star } from 'lucide-react'
+import { CalendarHeart, CalendarPlus, CheckCircle2, History, Link2, MapPin, PartyPopper, Plus, Save, Star, Unlink, Wallet } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -20,6 +20,8 @@ import { Input, Select } from '@/components/ui/input'
 import { Field, Switch } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
+import { YearStatusPill } from '@/components/layout/YearSwitcher'
+import { groupFestivalYears } from '@/lib/festivalYears'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { memberService } from '@/services/memberService'
@@ -56,8 +58,35 @@ export default function FestivalSettings() {
     if (params.get('new') === '1') setCreatingState(true)
   }, [params])
   const [activating, setActivating] = useState(false)
-  const [startingNext, setStartingNext] = useState(false)
+  const [startingNext, setStartingNextState] = useState(params.get('next') === '1')
+  const [addingPrevious, setAddingPreviousState] = useState(params.get('previous') === '1')
   const [linking, setLinking] = useState(false)
+  const [carrying, setCarrying] = useState(false)
+  const [unlinking, setUnlinking] = useState(false)
+  const clearParam = (key: string) => {
+    if (params.has(key)) {
+      const next = new URLSearchParams(params)
+      next.delete(key)
+      setParams(next, { replace: true })
+    }
+  }
+  const setStartingNext = (open: boolean) => {
+    setStartingNextState(open)
+    if (!open) clearParam('next')
+  }
+  const setAddingPrevious = (open: boolean) => {
+    setAddingPreviousState(open)
+    if (!open) clearParam('previous')
+  }
+  useEffect(() => {
+    if (params.get('next') === '1') setStartingNextState(true)
+    if (params.get('previous') === '1') setAddingPreviousState(true)
+  }, [params])
+  const { data: years, reload: reloadYears } = useFetch(() => reportService.comparison(), [festival?.id], { enabled: !!festival })
+  const thisYear = years?.find((y) => y.is_current)
+  const lastYear = years && thisYear ? years[years.indexOf(thisYear) - 1] : undefined
+  const canCarry = canManage && !!festival?.previous_festival_id && thisYear?.opening_paise === 0 && (lastYear?.balance_paise ?? 0) > 0
+  const seriesYears = groupFestivalYears(me?.memberships ?? []).find((s) => s.years.some((y) => y.festival.id === festival?.id))?.years ?? []
   const allFestivals = festivals ?? me?.memberships.map((m) => m.festival) ?? []
   const previous = allFestivals.find((f) => f.id === festival?.previous_festival_id)
   const next = allFestivals.find((f) => f.previous_festival_id === festival?.id)
@@ -177,39 +206,68 @@ export default function FestivalSettings() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <History className="h-4 w-4 text-primary" /> Year to year
+                <History className="h-4 w-4 text-primary" /> Festival years
               </CardTitle>
-              <CardDescription>The same festival comes every year. Link the years to carry donors forward and compare them.</CardDescription>
+              <CardDescription>The same festival comes every year. Each year keeps its own ledger; donors, committee, events, sponsors and the balance carry forward.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-muted-foreground">Previous year:</span>
-                {previous ? (
-                  <button onClick={() => selectFestival(previous.id)} className="font-semibold text-primary hover:underline">{previous.name}</button>
-                ) : festival?.previous_festival_id ? (
-                  <span className="font-medium">Linked</span>
-                ) : (
-                  <span className="font-medium">Not linked</span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-muted-foreground">Next year:</span>
-                {next ? (
-                  <button onClick={() => selectFestival(next.id)} className="font-semibold text-primary hover:underline">{next.name}</button>
-                ) : (
-                  <span className="font-medium">Not started</span>
-                )}
-              </div>
+            <CardContent className="space-y-4 text-sm">
+              <motion.ul variants={stagger} initial="hidden" animate="show" className="divide-y rounded-xl border">
+                {seriesYears.map((y) => {
+                  const totals = years?.find((c) => c.festival_id === y.festival.id)
+                  return (
+                    <motion.li key={y.festival.id} variants={riseIn}>
+                      <button
+                        onClick={() => selectFestival(y.festival.id)}
+                        className={cn('flex w-full items-center gap-3 px-3 py-3 text-left transition hover:bg-muted/40', y.festival.id === festival?.id && 'bg-primary/5')}
+                      >
+                        <span className="w-12 font-display text-lg font-bold tabular">{y.festival.year}</span>
+                        <div className="min-w-0 flex-1">
+                          <YearStatusPill status={y.status} />
+                          <p className="mt-1 truncate text-xs text-muted-foreground">{y.description}</p>
+                        </div>
+                        {totals && (
+                          <div className="hidden text-right sm:block">
+                            <p className="font-semibold tabular">{formatINR(totals.collections_paise + totals.auctions_paise)}</p>
+                            <p className="text-[11px] text-muted-foreground">collected · balance {formatINR(totals.balance_paise)}</p>
+                          </div>
+                        )}
+                        {y.festival.id === festival?.id && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-label="Selected" />}
+                      </button>
+                    </motion.li>
+                  )
+                })}
+              </motion.ul>
+              {canCarry && lastYear && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+                  <Wallet className="h-5 w-5 text-primary" />
+                  <p className="min-w-0 flex-1">
+                    {lastYear.year} closed with <span className="font-semibold">{formatINR(lastYear.balance_paise)}</span>, but {festival?.year} has no opening balance yet.
+                  </p>
+                  <Button size="sm" onClick={() => setCarrying(true)}>
+                    Carry it forward
+                  </Button>
+                </div>
+              )}
               {canManage && (
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2">
                   {!next && (
                     <Button size="sm" onClick={() => setStartingNext(true)}>
-                      <CalendarPlus /> Start next year from this one
+                      <CalendarPlus /> Add {(festival?.year ?? 0) + 1} (carry forward)
+                    </Button>
+                  )}
+                  {!festival?.previous_festival_id && (
+                    <Button size="sm" variant="outline" onClick={() => setAddingPrevious(true)}>
+                      <History /> Add an earlier year
                     </Button>
                   )}
                   {!festival?.previous_festival_id && linkable.length > 0 && (
                     <Button size="sm" variant="outline" onClick={() => setLinking(true)}>
-                      <Link2 /> Link previous year
+                      <Link2 /> Link an existing year
+                    </Button>
+                  )}
+                  {festival?.previous_festival_id && (
+                    <Button size="sm" variant="ghost" onClick={() => setUnlinking(true)}>
+                      <Unlink /> Unlink from {previous ? previous.name : 'previous year'}
                     </Button>
                   )}
                 </div>
@@ -266,6 +324,51 @@ export default function FestivalSettings() {
       >
         {festival && startingNext && <StartNextForm from={festival} onDone={() => setStartingNext(false)} />}
       </Dialog>
+      <Dialog
+        open={addingPrevious}
+        onOpenChange={setAddingPrevious}
+        title="Add an earlier year"
+        description={festival ? `Add a year before ${festival.name} to keep its records here too. It is not made active.` : undefined}
+      >
+        {festival && addingPrevious && <AddPreviousForm before={festival} onDone={() => setAddingPrevious(false)} />}
+      </Dialog>
+      <ConfirmDialog
+        open={carrying}
+        onOpenChange={setCarrying}
+        title={`Carry ${lastYear ? formatINR(lastYear.balance_paise) : 'the balance'} forward?`}
+        description={`${lastYear?.name ?? 'Last year'}'s closing balance is posted once to ${festival?.name ?? 'this year'}'s ledger as the opening balance. It cannot be posted twice.`}
+        confirmLabel="Carry forward"
+        onConfirm={async () => {
+          try {
+            const r = await memberService.carryForward()
+            notifyDataChanged()
+            reloadYears()
+            toast.success(`${formatINR(r.carried_paise)} carried forward`)
+          } catch (e) {
+            toast.error(errorMessage(e))
+          }
+          setCarrying(false)
+        }}
+      />
+      <ConfirmDialog
+        open={unlinking}
+        onOpenChange={setUnlinking}
+        title={`Unlink ${festival?.name ?? 'this festival'} from ${previous?.name ?? 'the previous year'}?`}
+        description="Use this when two different festivals were linked by mistake. This festival becomes its own festival again: its donors stop showing last year's amounts and Compare years starts from it. No money records are changed."
+        confirmLabel="Unlink"
+        onConfirm={async () => {
+          try {
+            await memberService.unlinkPreviousFestival()
+            await refresh()
+            notifyDataChanged()
+            reloadYears()
+            toast.success('Years unlinked')
+          } catch (e) {
+            toast.error(errorMessage(e))
+          }
+          setUnlinking(false)
+        }}
+      />
       <Dialog open={linking} onOpenChange={setLinking} title="Link previous year" description="Use this when last year's festival was created separately. Donors are matched by phone number, or by name when there is no phone.">
         {festival && linking && <LinkPreviousForm options={linkable} onDone={() => setLinking(false)} />}
       </Dialog>
@@ -373,6 +476,8 @@ const nextSchema = z
     copy_donors: z.boolean(),
     copy_members: z.boolean(),
     copy_categories: z.boolean(),
+    copy_events: z.boolean(),
+    copy_sponsors: z.boolean(),
     make_active: z.boolean(),
   })
   .refine((v) => v.end_date >= v.start_date, { message: 'End date must be on or after the start date', path: ['end_date'] })
@@ -397,6 +502,8 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
       copy_donors: true,
       copy_members: true,
       copy_categories: true,
+      copy_events: true,
+      copy_sponsors: true,
       make_active: true,
     },
   })
@@ -421,11 +528,13 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
     }
   }
 
-  const carry: { name: 'carry_balance' | 'copy_donors' | 'copy_members' | 'copy_categories'; title: string; detail: string }[] = [
+  const carry: { name: 'carry_balance' | 'copy_donors' | 'copy_members' | 'copy_categories' | 'copy_events' | 'copy_sponsors'; title: string; detail: string }[] = [
     { name: 'copy_donors', title: 'Donor list', detail: cur ? `${cur.donor_count} donors, linked so you can see what each gave last year` : 'Linked so you can see what each gave last year' },
     { name: 'carry_balance', title: 'Closing balance as opening balance', detail: cur ? `${formatINR(cur.balance_paise)} posted once to the new ledger` : 'Posted once to the new ledger' },
     { name: 'copy_members', title: 'Committee members and roles', detail: otherMembers != null ? `${otherMembers} other member${otherMembers === 1 ? '' : 's'} keep their roles` : 'Everyone keeps their role' },
     { name: 'copy_categories', title: 'Expense categories and budgets', detail: 'Same categories, colours and budgets to start from' },
+    { name: 'copy_events', title: 'Events and reminders', detail: 'Same poojas, auction and procession, moved to the new dates' },
+    { name: 'copy_sponsors', title: 'Sponsors', detail: cur?.sponsor_count ? `${cur.sponsor_count} sponsor${cur.sponsor_count === 1 ? '' : 's'}, marked “to confirm” again` : 'Marked “to confirm” again' },
   ]
 
   return (
@@ -510,5 +619,85 @@ function LinkPreviousForm({ options, onDone }: { options: Festival[]; onDone: ()
         <Link2 /> Link years
       </Button>
     </div>
+  )
+}
+
+const previousSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter a name').max(120),
+    year: z.coerce.number().int().min(2000).max(2100),
+    location: z.string().trim().max(200).optional(),
+    festival_date: z.string().optional(),
+    start_date: z.string().min(1, 'Required'),
+    end_date: z.string().min(1, 'Required'),
+    copy_donors: z.boolean(),
+  })
+  .refine((v) => v.end_date >= v.start_date, { message: 'End date must be on or after the start date', path: ['end_date'] })
+type PreviousForm = z.infer<typeof previousSchema>
+
+function AddPreviousForm({ before, onDone }: { before: Festival; onDone: () => void }) {
+  const { refresh, selectFestival } = useAuth()
+  const year = before.year - 1
+  const form = useForm<PreviousForm>({
+    resolver: zodResolver(previousSchema),
+    defaultValues: {
+      name: before.name.includes(String(before.year)) ? before.name.replace(String(before.year), String(year)) : `${before.name} ${year}`,
+      year,
+      location: before.location ?? '',
+      festival_date: before.festival_date ? shiftYear(before.festival_date, -1) : '',
+      start_date: shiftYear(before.start_date, -1),
+      end_date: shiftYear(before.end_date, -1),
+      copy_donors: true,
+    },
+  })
+  const { errors, isSubmitting } = form.formState
+
+  async function submit(values: PreviousForm) {
+    if (values.start_date >= before.start_date) {
+      form.setError('start_date', { message: `Must be before ${formatDate(before.start_date)}` })
+      return
+    }
+    try {
+      const f = await memberService.addPreviousFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null })
+      await refresh()
+      selectFestival(f.id)
+      notifyDataChanged()
+      toast.success(`${f.name} added`, { description: values.copy_donors ? 'The donor list is ready — record what each person gave that year.' : undefined })
+      onDone()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+
+  return (
+    <form onSubmit={form.handleSubmit(submit)} className="grid gap-4 sm:grid-cols-2">
+      <Field label="Festival name" htmlFor="p-name" error={errors.name?.message} className="sm:col-span-2" required>
+        <Input id="p-name" {...form.register('name')} />
+      </Field>
+      <Field label="Year" htmlFor="p-year" error={errors.year?.message} required>
+        <Input id="p-year" type="number" {...form.register('year')} />
+      </Field>
+      <Field label="Chavithi date" htmlFor="p-date">
+        <DateInput id="p-date" {...form.register('festival_date')} />
+      </Field>
+      <Field label="Period starts" htmlFor="p-start" error={errors.start_date?.message} required>
+        <DateInput id="p-start" {...form.register('start_date')} />
+      </Field>
+      <Field label="Period ends" htmlFor="p-end" error={errors.end_date?.message} required>
+        <DateInput id="p-end" {...form.register('end_date')} />
+      </Field>
+      <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm sm:col-span-2">
+        <span>
+          <span className="font-medium">Copy {before.year}'s donor list</span>
+          <span className="block text-xs text-muted-foreground">So you can record what each person gave in {form.watch('year') || year}. Their {before.year} records link back to it.</span>
+        </span>
+        <Controller control={form.control} name="copy_donors" render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Copy donors" />} />
+      </label>
+      <div className="sm:col-span-2">
+        <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
+          <History /> Add {form.watch('year') || year}
+        </Button>
+      </div>
+    </form>
   )
 }

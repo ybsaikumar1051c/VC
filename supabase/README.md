@@ -15,6 +15,8 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `009_security_policies.sql` | RLS policies and grants for `anon` / `authenticated` |
 | `010_dashboard_period_window.sql` | Dashboard cash-flow chart shows a finished festival's final 30 days |
 | `011_recurring_festivals.sql` | Year-to-year festivals: `series_id` / `previous_festival_id`, donors linked to last year, `start_next_festival`, `link_previous_festival`, `donor_summaries` view, `festival_comparison` |
+| `012_years_events_sponsors.sql` | Events with reminders, sponsorships, events/sponsors carried to next year, `add_previous_festival`, `carry_forward_balance`, `donor_history`, comparison with laddu winners and sponsors |
+| `013_unlink_year.sql` | `unlink_previous_festival` to undo a wrong year link |
 
 ## Apply
 

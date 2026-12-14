@@ -33,10 +33,12 @@ export interface MockDB {
   receipts: Row[]
   attachments: Row[]
   audit: Row[]
+  events: Row[]
+  sponsors: Row[]
 }
 
 const STORAGE_KEY = 'vf-demo-db'
-const DB_VERSION = 4
+const DB_VERSION = 5
 
 const ROLE_DEFAULTS = [
   { code: 'admin', name: 'Admin', description: 'Full control over the festival, members and settings', permissions: ['*'], is_system: true },
@@ -83,6 +85,8 @@ function refFrom(prefix: string, key?: string | null) {
   return `${prefix}-${out}`
 }
 const today = () => new Date().toISOString().slice(0, 10)
+const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
 // ------------------------------------------------------------------ storage
 // Initialised at the bottom of the module, once every helper exists.
@@ -92,7 +96,7 @@ function emptyDB(): MockDB {
   return {
     version: DB_VERSION, currentUserId: null, receiptSeq: 0, auditSeq: 0, users: [], festivals: [], members: [],
     roles: structuredClone(ROLE_DEFAULTS), donors: [], collections: [], auctions: [], bids: [], categories: [], expenses: [],
-    approvals: [], transactions: [], receipts: [], attachments: [], audit: [],
+    approvals: [], transactions: [], receipts: [], attachments: [], audit: [], events: [], sponsors: [],
   }
 }
 
@@ -254,7 +258,54 @@ const ops = {
     if (input.copy_donors !== false)
       for (const d of db.donors.filter((x) => x.festival_id === from).sort((a, b) => a.full_name.localeCompare(b.full_name)))
         ops.addDonor(id, { ...d, previous_donor_id: d.id })
+    if (input.copy_events !== false) {
+      const shift = src.festival_date && input.festival_date ? dayDiff(src.festival_date, input.festival_date) : dayDiff(src.start_date, input.start_date)
+      for (const e of db.events.filter((x) => x.festival_id === from && x.status !== 'cancelled'))
+        ops.addEvent(id, { ...e, status: 'scheduled', event_date: addDays(e.event_date, shift), carried_from: e.id })
+    }
+    if (input.copy_sponsors !== false)
+      for (const sp of db.sponsors.filter((x) => x.festival_id === from && x.status !== 'cancelled')) {
+        const donor = sp.donor_id ? db.donors.find((d) => d.festival_id === id && d.previous_donor_id === sp.donor_id) : null
+        ops.addSponsor(id, { ...sp, donor_id: donor?.id ?? null, status: 'pledged', carried_from: sp.id })
+      }
     return id
+  },
+  /** An earlier year before `before` (e.g. to type in old records); donors copied back and linked. */
+  addPrevious(before: string, input: Row, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const b = db.festivals.find((f) => f.id === before) ?? fail(404, 'not_found', 'Festival not found')
+    if (b.previous_festival_id) fail(400, 'bad_request', `${b.name} already has a previous year. Add the earlier year from the oldest year instead.`)
+    if (input.start_date >= b.start_date) fail(400, 'bad_request', `The earlier year must start before ${b.name}.`)
+    const id = ops.createFestival({ ...input, opening_balance_paise: 0, make_active: false })
+    const f = db.festivals.find((x) => x.id === id)!
+    f.series_id = b.series_id ?? b.id
+    b.previous_festival_id = id
+    for (const m of db.members.filter((x) => x.festival_id === before && x.is_active && x.user_id !== actor))
+      insert('members', 'festival_members', { id: uid(), festival_id: id, user_id: m.user_id, role_code: m.role_code, is_active: true, created_at: now() })
+    if (input.copy_donors !== false)
+      for (const d of db.donors.filter((x) => x.festival_id === before).sort((x, y) => x.full_name.localeCompare(y.full_name))) {
+        const copy = ops.addDonor(id, { ...d, previous_donor_id: null })
+        if (!d.previous_donor_id) d.previous_donor_id = copy
+      }
+    return id
+  },
+  addEvent(fid: string, e: Row, at?: string) {
+    if (at) clock = at
+    return insert('events', 'festival_events', {
+      id: uid(), festival_id: fid, title: e.title, kind: e.kind ?? 'other', event_date: e.event_date, start_time: e.start_time ?? null,
+      location: e.location ?? null, notes: e.notes ?? null, remind_days_before: e.remind_days_before ?? 1, status: e.status ?? 'scheduled',
+      carried_from: e.carried_from ?? null, created_by: actor, created_at: now(), updated_at: now(),
+    }).id as string
+  },
+  addSponsor(fid: string, sp: Row, at?: string) {
+    if (at) clock = at
+    if (sp.donor_id && !db.donors.some((d) => d.id === sp.donor_id && d.festival_id === fid)) fail(400, 'bad_request', 'Donor does not belong to this festival')
+    return insert('sponsors', 'sponsorships', {
+      id: uid(), festival_id: fid, donor_id: sp.donor_id ?? null, sponsor_name: sp.sponsor_name, sponsor_phone: sp.sponsor_phone ?? null,
+      item: sp.item, kind: sp.kind ?? 'in_kind', value_paise: sp.value_paise ?? null, status: sp.status ?? 'pledged', notes: sp.notes ?? null,
+      carried_from: sp.carried_from ?? null, created_by: actor, created_at: now(), updated_at: now(),
+    }).id as string
   },
   addDonor(fid: string, d: Row, at?: string) {
     if (at) clock = at
@@ -303,6 +354,7 @@ const ops = {
     }).id as string
   },
   bid(auctionId: string, name: string, amount: number, at?: string, by?: string, extra: Row = {}) {
+    if (extra.donor_id && !extra.bidder_phone) extra = { ...extra, bidder_phone: db.donors.find((d) => d.id === extra.donor_id)?.phone ?? null }
     if (at) clock = at
     if (by) actor = by
     const a = db.auctions.find((x) => x.id === auctionId) ?? fail(404, 'not_found', 'Auction not found')
@@ -480,12 +532,14 @@ function festivalComparison(fid: string) {
   const series = db.festivals
     .filter((f) => (f.series_id ?? f.id) === (cur.series_id ?? cur.id) && f.start_date <= cur.start_date)
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
-    .slice(-5)
+    .slice(-10)
   return series.map((f) => {
     const { out } = netByOrigin(f.id)
     const donors = db.donors.filter((d) => d.festival_id === f.id)
     const received = (donorId: string) => db.collections.filter((c) => c.donor_id === donorId && c.status === 'received')
     const givers = donors.filter((d) => received(d.id).length > 0)
+    const sponsors = db.sponsors.filter((x) => x.festival_id === f.id && x.status !== 'cancelled')
+      .sort((a, b) => (b.value_paise ?? -1) - (a.value_paise ?? -1) || a.created_at.localeCompare(b.created_at))
     const byCategory: Record<string, number> = {}
     for (const e of db.expenses.filter((x) => x.festival_id === f.id && x.status === 'paid')) {
       const name = db.categories.find((c) => c.id === e.category_id)?.name ?? 'Other'
@@ -500,8 +554,68 @@ function festivalComparison(fid: string) {
       returning_givers: givers.filter((d) => d.previous_donor_id && received(d.previous_donor_id).length > 0).length,
       gift_count: givers.reduce((s, d) => s + received(d.id).length, 0),
       by_category: byCategory,
+      festival_date: f.festival_date, is_active: f.is_active,
+      winners: db.auctions
+        .filter((a) => a.festival_id === f.id && ['closed', 'paid'].includes(a.status))
+        .map((a) => {
+          const b = db.bids.find((x) => x.id === a.winning_bid_id)!
+          return { auction_id: a.id, item_name: a.item_name, winner_name: b.bidder_name, donor_id: b.donor_id, amount_paise: b.amount_paise, status: a.status, auction_date: a.auction_date }
+        })
+        .sort((x, y) => y.amount_paise - x.amount_paise),
+      sponsor_count: sponsors.length,
+      sponsorship_paise: sponsors.reduce((s, x) => s + (x.value_paise ?? 0), 0),
+      sponsors: sponsors.map((x) => ({ sponsor_name: x.sponsor_name, item: x.item, status: x.status, kind: x.kind })),
     }
   })
+}
+
+/** Is this bid by this donor? Same rule as bid_is_donor() in the database. */
+function bidIsDonor(b: Row, d: Row) {
+  if (b.donor_id) return b.donor_id === d.id
+  if (d.phone && b.bidder_phone === d.phone) return true
+  if (b.bidder_name.trim().toLowerCase() !== d.full_name.trim().toLowerCase()) return false
+  return !b.bidder_phone || !db.donors.some((o) => o.festival_id === d.festival_id && o.phone === b.bidder_phone && o.id !== d.id)
+}
+
+/** Same shape as the donor_history() database function. */
+function donorHistory(donorId: string) {
+  const start = db.donors.find((d) => d.id === donorId)!
+  const seriesOf = (fid: string) => { const f = db.festivals.find((x) => x.id === fid)!; return f.series_id ?? f.id }
+  const series = seriesOf(start.festival_id)
+  const inSeries = db.donors.filter((d) => seriesOf(d.festival_id) === series)
+  const linked = new Set<string>(inSeries.filter((d) => d.id === donorId || (start.phone && d.phone === start.phone)).map((d) => d.id))
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const d of inSeries) {
+      if (linked.has(d.id)) continue
+      if ((d.previous_donor_id && linked.has(d.previous_donor_id)) || inSeries.some((x) => linked.has(x.id) && x.previous_donor_id === d.id)) {
+        linked.add(d.id)
+        grew = true
+      }
+    }
+  }
+  const perFestival = new Map<string, Row>()
+  for (const d of inSeries.filter((x) => linked.has(x.id)).sort((a, b) => Number(b.id === donorId) - Number(a.id === donorId) || a.created_at.localeCompare(b.created_at)))
+    if (!perFestival.has(d.festival_id)) perFestival.set(d.festival_id, d)
+  const years = [...perFestival.values()].map((r) => {
+    const f = db.festivals.find((x) => x.id === r.festival_id)!
+    const gifts = db.collections.filter((c) => c.donor_id === r.id).sort((a, b) => b.collected_on.localeCompare(a.collected_on))
+    const fBids = db.bids.filter((b) => db.auctions.some((a) => a.id === b.auction_id && a.festival_id === f.id) && bidIsDonor(b, r))
+    return {
+      festival_id: f.id, festival_name: f.name, year: f.year, donor_id: r.id, is_current: f.id === start.festival_id, start_date: f.start_date,
+      chandha_paise: gifts.filter((c) => c.status === 'received').reduce((s, c) => s + c.amount_paise, 0),
+      gifts: gifts.map((c) => ({ id: c.id, amount_paise: c.amount_paise, payment_mode: c.payment_mode, collected_on: c.collected_on, status: c.status, reference: c.reference })),
+      auctions_won: db.auctions
+        .filter((a) => a.festival_id === f.id && ['closed', 'paid'].includes(a.status) && fBids.some((b) => b.id === a.winning_bid_id))
+        .sort((a, b) => a.auction_date.localeCompare(b.auction_date))
+        .map((a) => ({ auction_id: a.id, item_name: a.item_name, amount_paise: db.bids.find((b) => b.id === a.winning_bid_id)!.amount_paise, status: a.status, auction_date: a.auction_date })),
+      bid_count: fBids.length,
+      sponsorships: db.sponsors
+        .filter((x) => x.festival_id === f.id && x.status !== 'cancelled' && (x.donor_id === r.id || (!x.donor_id && r.phone && x.sponsor_phone === r.phone)))
+        .map((x) => ({ id: x.id, item: x.item, kind: x.kind, value_paise: x.value_paise, status: x.status })),
+    }
+  }).sort((a, b) => b.start_date.localeCompare(a.start_date)).map(({ start_date: _s, ...y }) => y)
+  return { donor: start, years }
 }
 
 const enrichCollection = (c: Row) => ({
@@ -666,6 +780,10 @@ route('GET', '/donors/:id', ({ fid, params }) => {
   const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
   const cols = db.collections.filter((c) => c.donor_id === d.id).sort((a, b) => b.collected_on.localeCompare(a.collected_on))
   return { ...donorSummary(d), collections: cols }
+})
+route('GET', '/donors/:id/history', ({ fid, params }) => {
+  db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
+  return donorHistory(params[0])
 })
 route('PATCH', '/donors/:id', ({ fid, params, body }) => {
   const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
@@ -993,6 +1111,19 @@ route('POST', '/settings/festival/next', ({ fid, body }) => {
   const id = ops.startNext(fid, body)
   return db.festivals.find((f) => f.id === id)
 }, { perm: 'settings.manage' })
+route('POST', '/settings/festival/unlink-previous', ({ fid }) => {
+  const cur = db.festivals.find((f) => f.id === fid)!
+  const prev = cur.previous_festival_id ?? fail(400, 'bad_request', `${cur.name} is not linked to a previous year.`)
+  const later = new Set([fid])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const f of db.festivals) if (f.previous_festival_id && later.has(f.previous_festival_id) && !later.has(f.id)) { later.add(f.id); grew = true }
+  }
+  db.festivals.filter((f) => later.has(f.id)).forEach((f) => (f.series_id = fid))
+  const prevDonors = new Set(db.donors.filter((d) => d.festival_id === prev).map((d) => d.id))
+  db.donors.filter((d) => d.festival_id === fid && prevDonors.has(d.previous_donor_id)).forEach((d) => (d.previous_donor_id = null))
+  return patch('festivals', 'festivals', cur, { previous_festival_id: null })
+}, { perm: 'settings.manage' })
 route('POST', '/settings/festival/link-previous', ({ fid, body }) => {
   const cur = db.festivals.find((f) => f.id === fid)!
   const prev = db.festivals.find((f) => f.id === body.previous_festival_id) ?? fail(404, 'not_found', 'Festival not found')
@@ -1007,6 +1138,81 @@ route('POST', '/settings/festival/link-previous', ({ fid, body }) => {
   }
   return patch('festivals', 'festivals', cur, { previous_festival_id: prev.id })
 }, { perm: 'settings.manage' })
+route('POST', '/settings/festival/previous', ({ fid, body }) => {
+  need((body.name ?? '').trim().length >= 2, 'Festival name is required')
+  need(body.start_date && body.end_date && body.end_date >= body.start_date, 'End date must be on or after the start date')
+  const id = ops.addPrevious(fid, body)
+  return db.festivals.find((f) => f.id === id)
+}, { perm: 'settings.manage' })
+route('POST', '/settings/festival/carry-forward', ({ fid }) => {
+  const cur = db.festivals.find((f) => f.id === fid)!
+  if (!cur.previous_festival_id) fail(400, 'bad_request', 'Link the previous year first.')
+  if (db.transactions.some((t) => t.festival_id === fid && t.source_type === 'opening')) fail(400, 'bad_request', 'This festival already has an opening balance.')
+  const prev = db.festivals.find((f) => f.id === cur.previous_festival_id)!
+  const amount = Math.max(0, balanceOf(prev.id).balance_paise)
+  if (!amount) fail(400, 'bad_request', `${prev.name} closed with no balance to carry forward.`)
+  postLedger(fid, 'credit', amount, 'opening', fid, `OPEN:${fid}`, `Closing balance carried forward from ${prev.name}`, null)
+  return { carried_paise: amount }
+}, { perm: 'settings.manage' })
+
+// events & sponsors ----------------------------------------------------
+const EVENT_KINDS = ['pooja', 'procession', 'auction', 'meeting', 'immersion', 'cultural', 'collection', 'other']
+function checkEvent(body: Row, partial = false) {
+  if (!partial || body.title !== undefined) need(String(body.title ?? '').trim().length >= 2, 'Title is required')
+  if (!partial || body.event_date !== undefined) need(/^\d{4}-\d{2}-\d{2}$/.test(body.event_date ?? ''), 'Choose a date')
+  if (body.kind !== undefined) need(EVENT_KINDS.includes(body.kind), 'Invalid event type')
+  if (body.remind_days_before !== undefined) need(Number.isInteger(body.remind_days_before) && body.remind_days_before >= 0 && body.remind_days_before <= 60, 'Reminder must be 0–60 days before')
+  if (body.status !== undefined) need(['scheduled', 'done', 'cancelled'].includes(body.status), 'Invalid status')
+}
+route('GET', '/events', ({ fid, q }) => {
+  const scope = q.get('scope') ?? 'all'
+  const t = today()
+  const rows = db.events.filter((e) => e.festival_id === fid)
+  const asc = (a: Row, b: Row) => a.event_date.localeCompare(b.event_date) || String(a.start_time ?? '').localeCompare(String(b.start_time ?? ''))
+  if (scope === 'upcoming') return rows.filter((e) => e.event_date >= t && e.status === 'scheduled').sort(asc)
+  if (scope === 'past') return rows.filter((e) => e.event_date < t || e.status !== 'scheduled').sort((a, b) => -asc(a, b))
+  return rows.sort(asc)
+})
+route('POST', '/events', ({ fid, body }) => {
+  checkEvent(body)
+  const id = ops.addEvent(fid, { ...body, title: body.title.trim(), start_time: body.start_time ? String(body.start_time).slice(0, 5) + ':00' : null, status: 'scheduled' })
+  return db.events.find((e) => e.id === id)
+}, { perm: 'settings.manage' })
+route('PATCH', '/events/:id', ({ fid, params, body }) => {
+  const e = db.events.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Event not found')
+  checkEvent(body, true)
+  const changes = { ...body, ...(body.start_time !== undefined && { start_time: body.start_time ? String(body.start_time).slice(0, 5) + ':00' : null }) }
+  return patch('events', 'festival_events', e, changes)
+}, { perm: 'settings.manage' })
+const sponsorView = (sp: Row) => {
+  const d = sp.donor_id ? db.donors.find((x) => x.id === sp.donor_id) : null
+  return { ...sp, donor: d ? { id: d.id, full_name: d.full_name, phone: d.phone, area: d.area } : null }
+}
+function checkSponsor(body: Row, partial = false) {
+  if (!partial || body.sponsor_name !== undefined) need(String(body.sponsor_name ?? '').trim(), 'Sponsor name is required')
+  if (!partial || body.item !== undefined) need(String(body.item ?? '').trim().length >= 2, 'What are they sponsoring?')
+  if (body.kind !== undefined) need(['cash', 'in_kind'].includes(body.kind), 'Invalid kind')
+  if (body.status !== undefined) need(['pledged', 'fulfilled', 'cancelled'].includes(body.status), 'Invalid status')
+  if (body.value_paise != null) need(Number.isInteger(body.value_paise) && body.value_paise >= 0, 'Value must be a whole number of paise')
+  if (body.sponsor_phone) need(/^[0-9+ -]{6,20}$/.test(body.sponsor_phone), 'Invalid phone number')
+}
+route('GET', '/sponsors', ({ fid, q }) =>
+  db.sponsors
+    .filter((x) => x.festival_id === fid && (!q.get('status') || x.status === q.get('status')))
+    .sort((a, b) => (b.value_paise ?? -1) - (a.value_paise ?? -1) || a.created_at.localeCompare(b.created_at))
+    .map(sponsorView))
+route('POST', '/sponsors', ({ fid, body }) => {
+  checkSponsor(body)
+  const id = ops.addSponsor(fid, { ...body, sponsor_name: body.sponsor_name.trim(), item: body.item.trim() })
+  return sponsorView(db.sponsors.find((x) => x.id === id)!)
+}, { perm: 'donors.manage' })
+route('PATCH', '/sponsors/:id', ({ fid, params, body }) => {
+  const sp = db.sponsors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Sponsor not found')
+  checkSponsor(body, true)
+  if (body.donor_id) need(db.donors.some((d) => d.id === body.donor_id && d.festival_id === fid), 'Donor does not belong to this festival')
+  return sponsorView(patch('sponsors', 'sponsorships', sp, body))
+}, { perm: 'donors.manage' })
+
 route('GET', '/audit-logs', ({ fid, q }) => {
   const rows = db.audit
     .filter((a) => a.festival_id === fid && (!q.get('table_name') || a.table_name === q.get('table_name')) && (!q.get('action') || a.action === q.get('action')) && (!q.get('record_id') || a.record_id === q.get('record_id')))

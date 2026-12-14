@@ -1,8 +1,10 @@
 import {
   ArrowLeftRight,
   BarChart3,
+  CalendarDays,
   Gavel,
   HandCoins,
+  Handshake,
   LayoutDashboard,
   ReceiptIndianRupee,
   ScrollText,
@@ -26,9 +28,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, section: 'main' },
   { to: '/collections', label: 'Chandha', icon: HandCoins, section: 'main' },
   { to: '/donors', label: 'Donors', icon: UsersRound, section: 'main' },
+  { to: '/sponsors', label: 'Sponsors', icon: Handshake, section: 'main' },
   { to: '/auction', label: 'Laddu Auction', icon: Gavel, section: 'main' },
   { to: '/expenses', label: 'Expenses', icon: ReceiptIndianRupee, section: 'main' },
   { to: '/transactions', label: 'Ledger', icon: ArrowLeftRight, section: 'main' },
+
+  { to: '/events', label: 'Events & reminders', icon: CalendarDays, section: 'manage' },
   { to: '/reports', label: 'Reports', icon: BarChart3, section: 'manage' },
   { to: '/committee', label: 'Committee', icon: Users, section: 'manage' },
   { to: '/audit', label: 'Audit log', icon: ScrollText, permission: 'audit.view', section: 'manage' },

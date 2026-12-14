@@ -23,7 +23,19 @@ export interface NextFestivalInput {
   copy_donors: boolean
   copy_members: boolean
   copy_categories: boolean
+  copy_events: boolean
+  copy_sponsors: boolean
   make_active: boolean
+}
+
+export interface PreviousFestivalInput {
+  name: string
+  year: number
+  location?: string | null
+  festival_date?: string | null
+  start_date: string
+  end_date: string
+  copy_donors: boolean
 }
 
 export const memberService = {
@@ -39,6 +51,12 @@ export const memberService = {
   activateFestival: () => http.post<Festival>('/settings/festival/activate'),
   /** Start next year's festival from the current one. */
   startNextFestival: (body: NextFestivalInput) => http.post<Festival>('/settings/festival/next', body),
+  /** Add an earlier year before the current festival. */
+  addPreviousFestival: (body: PreviousFestivalInput) => http.post<Festival>('/settings/festival/previous', body),
+  /** Post last year's closing balance as this year's opening balance. */
+  carryForward: () => http.post<{ carried_paise: number }>('/settings/festival/carry-forward'),
+  /** Undo a wrong previous-year link. */
+  unlinkPreviousFestival: () => http.post<Festival>('/settings/festival/unlink-previous'),
   linkPreviousFestival: (previous_festival_id: string) => http.post<Festival>('/settings/festival/link-previous', { previous_festival_id }),
 
   auditLogs: (params: { table_name?: string; action?: string; record_id?: string; page?: number; page_size?: number }) =>

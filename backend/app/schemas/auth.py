@@ -87,10 +87,30 @@ class FestivalNext(BaseModel):
     copy_donors: bool = True
     copy_members: bool = True
     copy_categories: bool = True
+    copy_events: bool = True
+    copy_sponsors: bool = True
     make_active: bool = True
 
     @model_validator(mode="after")
     def _period(self) -> "FestivalNext":
+        if self.end_date < self.start_date:
+            raise ValueError("End date must be on or after the start date")
+        return self
+
+
+class FestivalPrevious(BaseModel):
+    """Add an earlier year before the current festival (to enter old records)."""
+
+    name: str = Field(min_length=2, max_length=120)
+    year: int = Field(ge=2000, le=2100)
+    location: str | None = Field(default=None, max_length=200)
+    festival_date: date | None = None
+    start_date: date
+    end_date: date
+    copy_donors: bool = True
+
+    @model_validator(mode="after")
+    def _period(self) -> "FestivalPrevious":
         if self.end_date < self.start_date:
             raise ValueError("End date must be on or after the start date")
         return self

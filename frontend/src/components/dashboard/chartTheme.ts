@@ -32,3 +32,8 @@ export function useChartColors(): ChartColors {
   }, [])
   return colors
 }
+
+/** One blue hue, light → dark: older years lighter, the current year darkest (validated ordinal ramp). */
+export const YEAR_RAMP = ['#84b9f3', '#519ced', '#2370cd', '#1757ac']
+export const yearColors = (n: number) =>
+  n <= 1 ? [YEAR_RAMP[3]] : Array.from({ length: n }, (_, i) => YEAR_RAMP[Math.round((i * (YEAR_RAMP.length - 1)) / (n - 1))])

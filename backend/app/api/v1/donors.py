@@ -36,6 +36,12 @@ async def get_donor(donor_id: str, ctx: FestivalContext = Depends(get_festival_c
     return await collection_service.get_donor(db, ctx, donor_id)
 
 
+@router.get("/{donor_id}/history")
+async def donor_history(donor_id: str, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
+    """The donor across every year of this festival: Chandha, laddu wins, bids and sponsorships."""
+    return await collection_service.donor_history(db, ctx, donor_id)
+
+
 @router.patch("/{donor_id}")
 async def update_donor(
     donor_id: str,

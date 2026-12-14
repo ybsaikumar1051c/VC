@@ -57,7 +57,25 @@ Afterwards:
 - When you record Chandha for a returning donor, the form shows "Gave ₹X last year" with a button to use the same amount.
 - The dashboard cards show the change against last year, and **Reports → Compare years** puts the years side by side.
 
-Created last year's festival separately? Use **Link previous year** in Settings instead. Donors are matched by phone number.
+Created last year's festival separately? Use **Link an existing year** in Settings instead. Donors are matched by phone number. Linked the wrong festival? **Unlink** undoes it without touching any money records.
+
+### Festival years
+
+The festival menu at the top lists every year of the festival: the active year is **Current**, earlier ones are **Completed**. Pick a year to see its collections, expenses and reports exactly as they were. From the same menu, admins can **Add next year** (carry forward) or **Add an earlier year** to type in old records. The donor list is copied back so you only enter the amounts.
+
+If last year's balance wasn't carried when the years were linked, **Settings → Festival years** offers **Carry it forward** (posted once).
+
+## Donor profiles
+
+Open any donor to see every year side by side: Chandha per year, each gift, laddu auction wins, bids and sponsorships. **Record Chandha** on the profile opens the form with the donor and last year's amount filled in.
+
+## Events & reminders
+
+Add the pratishtapana, laddu auction, cultural nights, procession and committee meetings under **Events & reminders**, each with how many days before to remind. Due reminders show on the bell at the top and on the dashboard. Tap **Turn on** to get pop-up notifications on that phone while the app is open. **Add to phone calendar** downloads a calendar file with alarms, so reminders ring even with the app closed. Next year gets the same events with the dates moved.
+
+## Sponsors
+
+Record who sponsors the idol, annadanam, lighting or flowers, in cash or in kind. Mark each one **fulfilled** when done. Next year, everyone is carried over as **To confirm**. Cash from a sponsor is recorded as Chandha (the **Record as Chandha** button does this), so the ledger stays the single record of money.
 
 ## Reports
 
@@ -65,6 +83,7 @@ Created last year's festival separately? Use **Link previous year** in Settings 
 - **Expense report**: paid and awaiting amounts per category, budget tracking, top vendors.
 - **Balance sheet**: income and expenditure statement to present at the committee meeting. Export it to PDF and share it on WhatsApp.
 - **Compare years**: Chandha, auctions, expenses and balance year by year, spending per category, and how many of last year's donors gave again.
+- The **dashboard** also shows what was collected every year, the laddu winners of every year, this year's sponsors, and upcoming events.
 
 ## Tips
 

@@ -73,6 +73,14 @@ async def get_donor(db: SupabaseClient, ctx: FestivalContext, donor_id: str) -> 
     return donor
 
 
+async def donor_history(db: SupabaseClient, ctx: FestivalContext, donor_id: str) -> dict[str, Any]:
+    validate_uuid(donor_id)
+    # 404 unless the donor is on this festival's list
+    if not await db.select_one("donors", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "id"}):
+        raise NotFoundError("Donor not found")
+    return await db.rpc("donor_history", ctx.token, {"p_donor": donor_id})
+
+
 async def create_donor(db: SupabaseClient, ctx: FestivalContext, payload: DonorCreate) -> dict[str, Any]:
     if not (ctx.can(Permission.DONORS_MANAGE) or ctx.can(Permission.COLLECTIONS_CREATE)):
         raise PermissionDeniedError("You cannot add donors")

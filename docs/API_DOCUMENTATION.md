@@ -42,6 +42,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | GET | `/donors` | `search, area, given (yes\|no), sort (name\|this_year\|last_year\|recent), page, page_size`. Each donor has `total_paise`, `collection_count`, `has_given`, `previous_total_paise` (last year, null if not linked), `carried_over` |
 | POST | `/donors` | `{ full_name, phone?, email?, address?, area?, notes? }` |
 | GET | `/donors/{id}` | Includes collection history |
+| GET | `/donors/{id}/history` | The donor across every year of the festival: per year `chandha_paise`, `gifts`, `auctions_won`, `bid_count`, `sponsorships` |
 | PATCH | `/donors/{id}` | Any donor field |
 
 ### Collections (Chandha)
@@ -96,6 +97,18 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 |---|---|---|---|
 | GET | `/reports/comparison` | | Up to 5 years of this festival's series, oldest first: `year`, `is_current`, `opening_paise`, `collections_paise`, `auctions_paise`, `expenses_paise`, `balance_paise`, `donor_count`, `giver_count`, `returning_givers`, `gift_count`, `by_category` (paid expenses by category name) |
 
+### Events & sponsors
+| Method | Path | Body / query | Permission |
+|---|---|---|---|
+| GET | `/events` | `scope (upcoming\|past\|all)` | member |
+| POST | `/events` | `{ title, kind, event_date, start_time?, location?, notes?, remind_days_before }`. `kind`: pooja, procession, auction, meeting, immersion, cultural, collection, other | `settings.manage` |
+| PATCH | `/events/{id}` | Any field, or `{ status: done\|cancelled\|scheduled }` (events are never deleted) | `settings.manage` |
+| GET | `/sponsors` | `status (pledged\|fulfilled\|cancelled)` | member |
+| POST | `/sponsors` | `{ sponsor_name, sponsor_phone?, donor_id?, item, kind (cash\|in_kind), value_paise?, status?, notes? }` | `donors.manage` |
+| PATCH | `/sponsors/{id}` | Any field | `donors.manage` |
+
+Sponsorships are records, not ledger entries: record cash from a sponsor as Chandha.
+
 ### Committee & settings
 | Method | Path | Body | Permission |
 |---|---|---|---|
@@ -108,7 +121,10 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | POST | `/settings/festivals` | `{ name, year, location?, festival_date?, start_date, end_date, opening_balance_paise?, make_active? }` | first user, then admin |
 | PATCH | `/settings/festival` | Festival fields | `settings.manage` |
 | POST | `/settings/festival/activate` | | `settings.manage` |
-| POST | `/settings/festival/next` | `{ name, year, location?, festival_date?, start_date, end_date, carry_balance?, copy_donors?, copy_members?, copy_categories?, make_active? }` (flags default `true`) | `settings.manage`. Starts next year from the current festival: copies donors (linked to last year), committee, category budgets, and posts the closing balance as the opening credit |
+| POST | `/settings/festival/next` | `{ name, year, location?, festival_date?, start_date, end_date, carry_balance?, copy_donors?, copy_members?, copy_categories?, copy_events?, copy_sponsors?, make_active? }` (flags default `true`) | `settings.manage`. Starts next year from the current festival: copies donors (linked to last year), committee, category budgets, events (dates moved) and sponsors (as "to confirm"), and posts the closing balance as the opening credit |
+| POST | `/settings/festival/previous` | `{ name, year, location?, festival_date?, start_date, end_date, copy_donors? }` | `settings.manage`. Adds an earlier year before the current festival (which must have no previous year). Donors are copied back and linked |
+| POST | `/settings/festival/carry-forward` | | `settings.manage`. Posts last year's closing balance as this year's opening credit, once. Returns `{ carried_paise }` |
+| POST | `/settings/festival/unlink-previous` | | `settings.manage`. Undoes a wrong previous-year link; ledger entries are kept |
 | POST | `/settings/festival/link-previous` | `{ previous_festival_id }` | `settings.manage` on both. Links an earlier festival as last year, matching donors by phone (or by name when there's no phone) |
 | GET | `/audit-logs` | `table_name, action, record_id, page, page_size` | `audit.view` |
 

@@ -41,6 +41,8 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `transactions` | `direction` (credit/debit), `amount_paise`, `source_type`, `source_id`, `reference`, `reversal_of` | The ledger |
 | `receipts` | `receipt_number`, `collection_id` / `auction_id`, `status` | Number from a global sequence, per year |
 | `file_attachments` | `entity_type`, `entity_id`, `drive_file_id`, `web_view_link` | Files live in Google Drive |
+| `festival_events` | `title`, `kind`, `event_date`, `start_time`, `remind_days_before`, `status`, `carried_from` | Reminders are shown from `event_date − remind_days_before`. Never deleted: done/cancelled |
+| `sponsorships` | `sponsor_name`, `donor_id`, `item`, `kind` (cash/in_kind), `value_paise`, `status` (pledged/fulfilled/cancelled), `carried_from` | Not ledger entries |
 | `audit_logs` | `table_name`, `record_id`, `action`, `old_data`, `new_data`, `changed_fields`, `actor_id` | Written by trigger with `auth.uid()` |
 
 ## Functions (RPC)
@@ -57,9 +59,13 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `pay_expense` | `expenses.pay` | approved → paid, debit |
 | `reverse_transaction` | `transactions.reverse` | Opposite entry + source marked reversed |
 | `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
-| `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets; closing balance → opening credit |
+| `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets, events (dates shifted by the Chavithi date difference) and sponsors (as pledged); closing balance → opening credit |
+| `add_previous_festival` | `settings.manage` | Adds an earlier year before the oldest one; copies donors back and links them |
+| `carry_forward_balance` | `settings.manage` | Last year's closing balance → this year's opening credit (once, `OPEN:` reference) |
+| `unlink_previous_festival` | `settings.manage` | Undoes a wrong link: own series again, donor links to that year cleared |
+| `donor_history` | member | One donor across all years (linked by `previous_donor_id` either way and by phone): Chandha, laddu wins, bids, sponsorships. Bids are matched by `bid_is_donor` (donor id, phone, or exact name when the bid's phone is no other donor's) |
 | `link_previous_festival` | `settings.manage` on both | Joins the series and matches donors by phone/name |
-| `festival_comparison` | member | Up to 5 years of the series, ending with this festival |
+| `festival_comparison` | member | Up to 10 years of the series, ending with this festival, with laddu winners and sponsors per year |
 
 The `donor_summaries` view (security barrier, limited to the caller's festivals) adds this year's and last year's totals to each donor.
 

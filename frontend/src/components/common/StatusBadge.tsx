@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, Circle, Clock, Gavel, RotateCcw, Wallet, XCircle } from 'lucide-react'
+import { Ban, CalendarClock, CheckCircle2, Circle, Clock, Gavel, Handshake, RotateCcw, Wallet, XCircle } from 'lucide-react'
 import { Badge, type BadgeProps } from '@/components/ui/badge'
 
 type Variant = NonNullable<BadgeProps['variant']>
@@ -14,6 +14,10 @@ const STATUS: Record<string, { label: string; variant: Variant; icon: typeof Clo
   open: { label: 'Bidding open', variant: 'default', icon: Gavel, pulse: true },
   closed: { label: 'Awaiting payment', variant: 'warning', icon: Clock },
   cancelled: { label: 'Cancelled', variant: 'muted', icon: Ban },
+  pledged: { label: 'To confirm', variant: 'warning', icon: Handshake },
+  fulfilled: { label: 'Fulfilled', variant: 'success', icon: CheckCircle2 },
+  scheduled: { label: 'Scheduled', variant: 'info', icon: CalendarClock },
+  done: { label: 'Done', variant: 'success', icon: CheckCircle2 },
   credit: { label: 'Credit', variant: 'success', icon: Circle },
   debit: { label: 'Debit', variant: 'destructive', icon: Circle },
 }

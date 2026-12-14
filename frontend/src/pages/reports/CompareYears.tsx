@@ -8,7 +8,7 @@ import { EmptyState, ErrorState } from '@/components/common/EmptyState'
 import { CardsSkeleton } from '@/components/common/Loader'
 import { AnimatedAmount, Page, riseIn, stagger } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
-import { useChartColors } from '@/components/dashboard/chartTheme'
+import { useChartColors, yearColors } from '@/components/dashboard/chartTheme'
 import { DeltaBadge, yearDelta } from '@/components/dashboard/SummaryCard'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,10 +21,6 @@ import { donorService } from '@/services/donorService'
 import { reportService, type YearComparison } from '@/services/reportService'
 import { formatCompactINR, formatINR } from '@/utils/currency'
 
-/** One blue hue, light → dark: older years lighter, the current year darkest (validated ordinal ramp). */
-const YEAR_RAMP = ['#84b9f3', '#519ced', '#2370cd', '#1757ac']
-const yearColors = (n: number) =>
-  n <= 1 ? [YEAR_RAMP[3]] : Array.from({ length: n }, (_, i) => YEAR_RAMP[Math.round((i * (YEAR_RAMP.length - 1)) / (n - 1))])
 
 const income = (y: YearComparison) => y.collections_paise + y.auctions_paise
 

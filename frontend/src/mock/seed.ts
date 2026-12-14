@@ -32,7 +32,7 @@ export function dateOffset(days: number, hour = 10): string {
   return d.toISOString()
 }
 
-export function buildSeed(db: MockDB, ops: {
+type Ops = {
   createFestival: (input: { name: string; year: number; start_date: string; end_date: string; festival_date: string; location: string; opening_balance_paise: number }, at: string) => string
   startNext: (from: string, input: Record<string, unknown>, at: string, by: string) => string
   addDonor: (fid: string, d: { full_name: string; phone: string; area: string }, at: string) => string
@@ -40,13 +40,30 @@ export function buildSeed(db: MockDB, ops: {
   verify: (id: string, at: string, by: string) => void
   reject: (id: string, reason: string, at: string, by: string) => void
   addAuction: (fid: string, a: { item_name: string; description: string; base_price_paise: number; auction_date: string }, at: string) => string
-  bid: (auctionId: string, name: string, amount: number, at: string, by: string) => void
+  bid: (auctionId: string, name: string, amount: number, at: string, by: string, extra?: { donor_id?: string | null }) => void
   closeAuction: (id: string, at: string, by: string) => void
   payAuction: (id: string, mode: string, at: string, by: string) => void
   addExpense: (fid: string, e: { category: string; title: string; vendor: string; amount: number; date: string }, at: string, by: string) => string
   decide: (id: string, decision: 'approved' | 'rejected', remarks: string, at: string, by: string) => void
   payExpense: (id: string, mode: string, ref: string, at: string, by: string) => void
-}) {
+  addEvent: (fid: string, e: Record<string, unknown>, at: string) => string
+  addSponsor: (fid: string, s: Record<string, unknown>, at: string) => string
+}
+
+const LOCATION = 'Sri Vinayaka Youth Association, Gandhi Nagar'
+
+/** Events every year, by days from Chavithi (festival day). Carried to each next year automatically. */
+const EVENTS: [string, string, number, string | null, number, string | null][] = [
+  ['Committee meeting', 'meeting', -32, '19:00', 2, 'Community hall'],
+  ['Chandha collection drive', 'collection', -22, '08:00', 1, 'All streets'],
+  ['Pandal decoration starts', 'other', -4, '09:00', 3, null],
+  ['Ganesh pratishtapana', 'pooja', 0, '06:30', 7, 'Mandapam'],
+  ['Laddu auction', 'auction', 0, '18:00', 2, 'Mandapam'],
+  ['Cultural night', 'cultural', 3, '19:30', 1, 'Stage'],
+  ['Nimajjanam procession', 'immersion', 10, '16:00', 2, 'From mandapam to the lake'],
+]
+
+export function buildSeed(db: MockDB, ops: Ops) {
   const r = rng(20260914)
   const pick = <T,>(arr: T[]) => arr[Math.floor(r() * arr.length)]
 
@@ -62,37 +79,76 @@ export function buildSeed(db: MockDB, ops: {
     used.add(name)
     names.push({ full_name: name, phone: `98${String(48000000 + i * 7919).slice(0, 8)}`, area: pick(AREAS) })
   }
+  const donorOf = (fid: string, i: number) => db.donors.find((d) => d.festival_id === fid && d.full_name === names[i].full_name)!
+  const markPastEvents = (fid: string, until: string) =>
+    db.events.filter((e) => e.festival_id === fid && e.event_date < until).forEach((e) => (e.status = 'done'))
 
-  // Last year's festival: finished, so "compare years" and "gave last year" have data.
-  const ly = (days: number, hour?: number) => dateOffset(days - 365, hour)
-  const prev = ops.createFestival(
-    {
-      name: `Vinayaka Chavithi ${year - 1}`,
-      year: year - 1,
-      start_date: ly(-28).slice(0, 10),
-      end_date: ly(20).slice(0, 10),
-      festival_date: ly(6).slice(0, 10),
-      location: 'Sri Vinayaka Youth Association, Gandhi Nagar',
-      opening_balance_paise: 1_500_000,
-    },
-    ly(-28, 9),
+  // ---- Two years ago: the first year the committee used the app. Festival day = 6 days from today, n years back.
+  const y2 = (days: number, hour?: number) => dateOffset(days - 730, hour)
+  const old = ops.createFestival(
+    { name: `Vinayaka Chavithi ${year - 2}`, year: year - 2, start_date: y2(-28).slice(0, 10), end_date: y2(20).slice(0, 10), festival_date: y2(6).slice(0, 10), location: LOCATION, opening_balance_paise: 800_000 },
+    y2(-28, 9),
   )
-  for (const u of DEMO_USERS.slice(1)) {
-    db.members.push({ id: `m-prev-${u.id}`, festival_id: prev, user_id: u.id, role_code: u.role_code, is_active: true, created_at: ly(-27) })
+  for (const u of DEMO_USERS.slice(1)) db.members.push({ id: `m-old-${u.id}`, festival_id: old, user_id: u.id, role_code: u.role_code, is_active: true, created_at: y2(-27) })
+  const oldAmounts = [501, 1001, 1116, 1500, 2001, 2500, 750]
+  names.slice(0, 28).forEach((n, i) => {
+    const id = ops.addDonor(old, n, y2(-27 + Math.floor(i / 2)))
+    if (i % 7 === 6) return
+    const day = -25 + Math.floor((i / 28) * 30)
+    const c = ops.addCollection(old, id, pick(oldAmounts) * 100, r() < 0.7 ? 'cash' : 'upi', y2(day, 10), pick(['u-member', 'u-member2']))
+    ops.verify(c, y2(day, 20), 'u-treasurer')
+  })
+  for (const [title, kind, day, time, remind, location] of EVENTS)
+    ops.addEvent(old, { title, kind, event_date: y2(6 + day).slice(0, 10), start_time: time ? `${time}:00` : null, remind_days_before: remind, location }, y2(-28, 10))
+  markPastEvents(old, y2(30).slice(0, 10))
+  ops.addSponsor(old, { donor_id: donorOf(old, 2).id, sponsor_name: names[2].full_name, item: 'Ganesh idol', kind: 'in_kind', value_paise: 3_000_000, status: 'fulfilled' }, y2(-26))
+  ops.addSponsor(old, { sponsor_name: 'Sri Sai Traders', sponsor_phone: '9440012345', item: 'Lighting & sound', kind: 'cash', value_paise: 1_200_000, status: 'fulfilled' }, y2(-24))
+  ops.addSponsor(old, { donor_id: donorOf(old, 7).id, sponsor_name: names[7].full_name, item: 'Annadanam — day 1', kind: 'in_kind', value_paise: 900_000, status: 'fulfilled' }, y2(-20))
+  const oa = ops.addAuction(old, { item_name: 'Ganesh Laddu (21 kg)', description: 'Main prasadam laddu', base_price_paise: 800_000, auction_date: y2(6).slice(0, 10) }, y2(-2))
+  ops.bid(oa, names[1].full_name, 1_000_000, y2(6, 18), 'u-member', { donor_id: donorOf(old, 1).id })
+  ops.bid(oa, names[4].full_name, 1_511_600, y2(6, 19), 'u-member', { donor_id: donorOf(old, 4).id })
+  ops.closeAuction(oa, y2(6, 20), 'u-admin')
+  ops.payAuction(oa, 'cash', y2(7, 11), 'u-treasurer')
+  const oldExps: [string, string, string, number, number][] = [
+    ['Pandal & Tent', 'Pandal structure & cloth', 'Lakshmi Tent House', 1_200_000, -18],
+    ['Pooja Samagri', 'Flowers & pooja items', 'Gandhi Market', 300_000, -4],
+    ['Prasadam & Food', 'Annadanam groceries', 'Venkateswara Kirana', 800_000, 2],
+    ['Immersion', 'Tractor for immersion', 'Ravi Transports', 500_000, 15],
+  ]
+  for (const [category, title, vendor, amount, day] of oldExps) {
+    const id = ops.addExpense(old, { category, title, vendor, amount, date: y2(day).slice(0, 10) }, y2(day, 11), 'u-member')
+    ops.decide(id, 'approved', 'OK', y2(day, 15), 'u-admin')
+    ops.payExpense(id, pick(['cash', 'upi']), `TXN${Math.floor(r() * 1e6)}`, y2(day, 17), 'u-treasurer')
   }
+
+  // ---- Last year: started from the year before — donors, committee, events, sponsors and balance carried.
+  const ly = (days: number, hour?: number) => dateOffset(days - 365, hour)
+  const prev = ops.startNext(
+    old,
+    { name: `Vinayaka Chavithi ${year - 1}`, year: year - 1, start_date: ly(-28).slice(0, 10), end_date: ly(20).slice(0, 10), festival_date: ly(6).slice(0, 10), location: LOCATION },
+    ly(-28, 9),
+    'u-admin',
+  )
+  names.slice(28, 34).forEach((n, i) => ops.addDonor(prev, n, ly(-24 + i * 2)))
+  markPastEvents(prev, ly(30).slice(0, 10))
+  db.sponsors.filter((x) => x.festival_id === prev).forEach((x) => (x.status = 'fulfilled'))
+  ops.addSponsor(prev, { donor_id: donorOf(prev, 11).id, sponsor_name: names[11].full_name, item: 'Flowers for 9 days', kind: 'in_kind', value_paise: 400_000, status: 'fulfilled' }, ly(-15))
   const prevAmounts = [501, 1001, 1116, 2001, 1500, 2500, 5001, 750, 3000]
-  names.slice(0, 34).forEach((n, i) => {
-    const id = ops.addDonor(prev, n, ly(-27 + Math.floor(i / 2)))
-    if (i % 9 === 8) return // a few were added but never gave
+  names.slice(0, 34).forEach((_, i) => {
+    if (i % 9 === 8) return // a few never gave
     const day = -25 + Math.floor((i / 34) * 30)
-    const c = ops.addCollection(prev, id, pick(prevAmounts) * 100, r() < 0.6 ? 'cash' : 'upi', ly(day, 10), pick(['u-member', 'u-member2']))
+    const c = ops.addCollection(prev, donorOf(prev, i).id, pick(prevAmounts) * 100, r() < 0.6 ? 'cash' : 'upi', ly(day, 10), pick(['u-member', 'u-member2']))
     ops.verify(c, ly(day, 20), 'u-treasurer')
   })
   const pa = ops.addAuction(prev, { item_name: 'Ganesh Laddu (21 kg)', description: 'Main prasadam laddu', base_price_paise: 1_000_000, auction_date: ly(6).slice(0, 10) }, ly(-2))
-  ops.bid(pa, 'Ramesh Reddy', 1_200_000, ly(6, 18), 'u-member')
-  ops.bid(pa, 'Srinivas Rao', 1_811_600, ly(6, 19), 'u-member')
+  ops.bid(pa, names[4].full_name, 1_200_000, ly(6, 18), 'u-member', { donor_id: donorOf(prev, 4).id })
+  ops.bid(pa, names[1].full_name, 1_811_600, ly(6, 19), 'u-member', { donor_id: donorOf(prev, 1).id })
   ops.closeAuction(pa, ly(6, 20), 'u-admin')
   ops.payAuction(pa, 'cash', ly(7, 11), 'u-treasurer')
+  const pk = ops.addAuction(prev, { item_name: 'Silver Kalasam', description: 'Decorated kalasam used in daily pooja', base_price_paise: 400_000, auction_date: ly(14).slice(0, 10) }, ly(10))
+  ops.bid(pk, names[4].full_name, 611_600, ly(14, 19), 'u-member2', { donor_id: donorOf(prev, 4).id })
+  ops.closeAuction(pk, ly(14, 20), 'u-admin')
+  ops.payAuction(pk, 'upi', ly(15, 11), 'u-treasurer')
   const prevExps: [string, string, string, number, number][] = [
     ['Idol & Decoration', 'Ganesh idol (8 ft)', 'Sri Sai Idol Works', 2_800_000, -20],
     ['Pandal & Tent', 'Pandal structure & cloth', 'Lakshmi Tent House', 1_600_000, -18],
@@ -107,21 +163,20 @@ export function buildSeed(db: MockDB, ops: {
     ops.payExpense(id, pick(['cash', 'upi']), `TXN${Math.floor(r() * 1e6)}`, ly(day, 17), 'u-treasurer')
   }
 
-  // This year: started from last year — donors, committee, budgets and closing balance carried over.
+  // ---- This year: started from last year in one step.
   const fid = ops.startNext(
     prev,
     {
-      name: `Vinayaka Chavithi ${year}`,
-      year,
-      start_date: dateOffset(-28).slice(0, 10),
-      end_date: dateOffset(20).slice(0, 10),
-      festival_date: dateOffset(6).slice(0, 10),
-      location: 'Sri Vinayaka Youth Association, Gandhi Nagar',
-      carry_balance: true, copy_donors: true, copy_members: true, copy_categories: true, make_active: true,
+      name: `Vinayaka Chavithi ${year}`, year, start_date: dateOffset(-28).slice(0, 10), end_date: dateOffset(20).slice(0, 10), festival_date: dateOffset(6).slice(0, 10), location: LOCATION,
+      carry_balance: true, copy_donors: true, copy_members: true, copy_categories: true, copy_events: true, copy_sponsors: true, make_active: true,
     },
     dateOffset(-28, 9),
     'u-admin',
   )
+  markPastEvents(fid, dateOffset(0).slice(0, 10))
+  // Two sponsors have confirmed again this year; the rest are still to confirm.
+  db.sponsors.filter((x) => x.festival_id === fid).slice(0, 2).forEach((x) => (x.status = 'fulfilled'))
+  ops.addSponsor(fid, { sponsor_name: 'Vijaya Dairy', sponsor_phone: '9440098765', item: 'Milk for prasadam', kind: 'in_kind', value_paise: 250_000, status: 'pledged' }, dateOffset(-6))
 
   // Carried-over donors in name order, plus four people new this year.
   const donorIds: string[] = db.donors.filter((d) => d.festival_id === fid).map((d) => d.id as string)
@@ -138,23 +193,24 @@ export function buildSeed(db: MockDB, ops: {
     else if (i === 57) ops.reject(id, 'Duplicate entry — already recorded by Sai', dateOffset(day, 21), 'u-treasurer')
   }
 
-  // Auctions
+  // Auctions (bidders picked from the donor list, so wins show on donor profiles)
+  const bidder = (i: number) => ({ name: names[i].full_name, extra: { donor_id: donorOf(fid, i).id } })
   const a1 = ops.addAuction(fid, { item_name: 'Ganesh Laddu (21 kg)', description: 'Main prasadam laddu from last year’s pooja', base_price_paise: 1_000_000, auction_date: dateOffset(-12).slice(0, 10) }, dateOffset(-14))
-  ops.bid(a1, 'Ramesh Reddy', 1_100_000, dateOffset(-12, 18), 'u-member')
-  ops.bid(a1, 'Srinivas Rao', 1_500_000, dateOffset(-12, 18), 'u-member')
-  ops.bid(a1, 'Venkatesh Naidu', 2_100_000, dateOffset(-12, 19), 'u-member')
-  ops.bid(a1, 'Mahesh Goud', 2_511_600, dateOffset(-12, 19), 'u-member')
+  for (const [i, amount, h] of [[0, 1_100_000, 18], [2, 1_500_000, 18], [6, 2_100_000, 19], [1, 2_511_600, 19]] as const) {
+    const b = bidder(i)
+    ops.bid(a1, b.name, amount, dateOffset(-12, h), 'u-member', b.extra)
+  }
   ops.closeAuction(a1, dateOffset(-12, 20), 'u-admin')
   ops.payAuction(a1, 'upi', dateOffset(-10, 11), 'u-treasurer')
 
   const a2 = ops.addAuction(fid, { item_name: 'Silver Kalasam', description: 'Decorated kalasam used in daily pooja', base_price_paise: 500_000, auction_date: dateOffset(-3).slice(0, 10) }, dateOffset(-5))
-  ops.bid(a2, 'Padma Devi', 600_000, dateOffset(-3, 19), 'u-member2')
-  ops.bid(a2, 'Arjun Varma', 811_600, dateOffset(-3, 19), 'u-member2')
+  ops.bid(a2, names[3].full_name, 600_000, dateOffset(-3, 19), 'u-member2', bidder(3).extra)
+  ops.bid(a2, names[4].full_name, 811_600, dateOffset(-3, 19), 'u-member2', bidder(4).extra)
   ops.closeAuction(a2, dateOffset(-3, 20), 'u-admin')
 
   const a3 = ops.addAuction(fid, { item_name: 'Ganesh Laddu (11 kg)', description: 'Second laddu — auction on immersion day', base_price_paise: 500_000, auction_date: dateOffset(6).slice(0, 10) }, dateOffset(-1))
   ops.bid(a3, 'Kavya Shetty', 550_000, dateOffset(0, 9), 'u-member')
-  ops.bid(a3, 'Harsha Kumar', 700_000, dateOffset(0, 9), 'u-member')
+  ops.bid(a3, names[9].full_name, 700_000, dateOffset(0, 9), 'u-member', bidder(9).extra)
 
   // Expenses
   const exps: [string, string, string, number, number, 'paid' | 'approved' | 'pending' | 'rejected'][] = [
