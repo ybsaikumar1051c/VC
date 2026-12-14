@@ -2,12 +2,29 @@
 
 from __future__ import annotations
 
+from urllib.parse import parse_qsl, urlencode
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import auctions, auth, collections, dashboard, donors, expenses, members, reports, settings, transactions, uploads
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
+
+
+class DropEmptyQueryParams:
+    """Treat ``?status=&payment_mode=`` like an absent filter instead of a validation error."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("query_string"):
+            pairs = parse_qsl(scope["query_string"].decode("latin-1"), keep_blank_values=True)
+            kept = [(k, v) for k, v in pairs if v != ""]
+            if len(kept) != len(pairs):
+                scope = dict(scope, query_string=urlencode(kept).encode("latin-1"))
+        await self.app(scope, receive, send)
 
 
 def create_app() -> FastAPI:
@@ -27,6 +44,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Festival-Id", "Idempotency-Key"],
     )
+    app.add_middleware(DropEmptyQueryParams)
     register_exception_handlers(app)
 
     api = APIRouter(prefix="/api/v1")

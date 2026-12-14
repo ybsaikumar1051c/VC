@@ -35,6 +35,10 @@ api.interceptors.request.use(async (req) => {
   }
   const festivalId = festivalStore.get()
   if (festivalId && !req.headers.has('X-Festival-Id')) req.headers.set('X-Festival-Id', festivalId)
+  // Drop unset filters ("All" = empty string) instead of sending ?status=&payment_mode=
+  if (req.params && typeof req.params === 'object') {
+    req.params = Object.fromEntries(Object.entries(req.params).filter(([, v]) => v !== '' && v !== null && v !== undefined))
+  }
   return req
 })
 

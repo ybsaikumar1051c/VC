@@ -62,3 +62,9 @@ def test_reject_requires_reason(client):
 def test_invalid_uuid_rejected(client):
     response = client.get("/api/v1/collections/not-a-uuid", headers=headers())
     assert response.status_code == 422
+
+
+def test_empty_filters_are_ignored(client):
+    """The "All" tab sends blank filters; they must not fail validation."""
+    res = client.get("/api/v1/collections?status=&payment_mode=&search=", headers=headers())
+    assert res.status_code == 200, res.text
