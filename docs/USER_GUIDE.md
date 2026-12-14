@@ -17,7 +17,7 @@ Admins can adjust what treasurers and members may do under **Committee → Permi
 ## Chandha (donations)
 
 1. Tap **Record Chandha**. Pick the donor (or add a new one with name, phone and area), enter the amount, and choose cash, UPI, bank transfer or cheque. For UPI or bank transfers, add the transaction ID.
-2. Choose the **Status**. Pick **Collected** if the money is in hand: it is added to the balance with a receipt straight away. Pick **Pending** if the donor has promised but not paid yet: it doesn't count in the balance. **Save & add another** keeps the form open for the next donor.
+2. Choose the **Status**. Pick **Collected** if the money is in hand: it is added to the balance with a receipt straight away. Pick **Pending** if the donor has promised but not paid yet: it doesn't count in the balance. After **Save Chandha** a fresh form opens straight away for the next donor (payment mode and status carry over), and the entry appears under **Saved just now** with its receipt.
 3. In the **Chandha** list, every row has a status dropdown (**Collected**, **Pending**, **Cancelled**) and the amount can be clicked to correct it. Change a Pending one to Collected when the money comes in.
 
 You don't enter a date. The app records it for you: the day the Chandha is marked Collected.

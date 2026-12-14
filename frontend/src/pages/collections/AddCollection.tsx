@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Banknote, Building2, CalendarDays, CheckCircle2, Clock, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
+import { Banknote, Building2, CalendarDays, CheckCircle2, Download, Clock, FileCheck2, History, Plus, Smartphone, UserRound } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -79,9 +79,8 @@ export default function AddCollection() {
   const navigate = useNavigate()
   // One idempotency key per form fill: retries and double-taps can't create duplicates.
   const [idemKey, setIdemKey] = useState(newIdempotencyKey)
-  const [saved, setSaved] = useState<Collection | null>(null)
-  const [savedCount, setSavedCount] = useState(0)
-  const submitMode = useRef<'done' | 'another'>('done')
+  // Everything saved on this visit, newest first: the form itself is always ready for the next donor.
+  const [recent, setRecent] = useState<Collection[]>([])
 
   const { control, register, handleSubmit, watch, setValue, reset, formState } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -126,79 +125,26 @@ export default function AddCollection() {
         idemKey,
       )
       notifyDataChanged()
-      if (submitMode.current === 'another') {
-        // Ready for the next donor: keep mode, date and status; clear the rest.
-        toast.success(`${formatINR(result.amount_paise)} from ${result.donor?.full_name ?? 'donor'} saved`, {
-          description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Saved as pending. Change it to Collected from the Chandha list when the money comes in.',
-        })
-        setSavedCount((n) => n + 1)
-        reset({ ...DEFAULTS, payment_mode: v.payment_mode, verify_now: v.verify_now })
-        setIdemKey(newIdempotencyKey())
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-        return
-      }
-      setSaved(result)
+      toast.success(`${formatINR(result.amount_paise)} from ${result.donor?.full_name ?? 'donor'} saved`, {
+        description: result.status === 'received' ? `Collected · receipt ${result.receipt?.receipt_no ?? ''}` : 'Pending. Change it to Collected from the Chandha list when the money comes in.',
+        action: { label: 'View', onClick: () => navigate(`/collections/${result.id}`) },
+      })
       if (result.status === 'received') celebrate()
+      setRecent((r) => [result, ...r].slice(0, 6))
+      // A fresh form for the next donor; payment mode and status carry over.
+      reset({ ...DEFAULTS, payment_mode: v.payment_mode, verify_now: v.verify_now })
+      setIdemKey(newIdempotencyKey())
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       toast.error(errorMessage(e))
     }
   })
 
-  function another() {
-    reset(DEFAULTS)
-    setIdemKey(newIdempotencyKey())
-    setSaved(null)
-  }
-
   return (
     <Page>
       <PageHeader backTo="/collections" title="Record Chandha" description="Enter the donation exactly as collected. Collected Chandha is added to the balance with a receipt straight away." />
 
-      <AnimatePresence mode="wait">
-        {saved ? (
-          <motion.div key="done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
-            <Card className="mx-auto max-w-lg overflow-hidden text-center">
-              <div className="hero-card px-6 py-10 text-white">
-                <motion.div
-                  initial={{ scale: 0, rotate: -45 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 14, delay: 0.1 }}
-                  className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white/20 ring-4 ring-white/30"
-                >
-                  <CheckCircle2 className="h-9 w-9" />
-                </motion.div>
-                <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="text-4xl font-bold tabular">
-                  {formatINR(saved.amount_paise)}
-                </motion.p>
-                <p className="mt-1 text-white/85">from {saved.donor?.full_name}</p>
-              </div>
-              <CardContent className="space-y-4 pt-6">
-                <p className="text-sm text-muted-foreground">
-                  {saved.status === 'received' ? (
-                    <>Verified and posted to the ledger. Receipt <span className="font-semibold text-foreground">{saved.receipt?.receipt_no}</span> issued.</>
-                  ) : (
-                    <>Saved as <span className="font-semibold text-amber-600">pending</span>. Set it to Collected from the Chandha list when the money comes in.</>
-                  )}
-                </p>
-                <p className="text-xs text-muted-foreground">Reference {saved.reference}</p>
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                  {saved.receipt && festival && (
-                    <Button variant="outline" onClick={() => downloadReceipt({ ...saved.receipt!, reference: saved.reference }, festival)}>
-                      Download receipt
-                    </Button>
-                  )}
-                  <Button variant="outline" onClick={() => navigate(`/collections/${saved.id}`)}>
-                    View details
-                  </Button>
-                  <Button onClick={another}>
-                    <Plus /> Record another
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ) : (
-          <motion.form key="form" exit={{ opacity: 0, y: -10 }} onSubmit={onSubmit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px]">
+          <motion.form key={idemKey} initial={{ opacity: 0.4, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} onSubmit={onSubmit} noValidate className="grid gap-5 lg:grid-cols-[1fr_340px]">
             <div className="space-y-5">
               <Card>
                 <CardHeader>
@@ -364,40 +310,65 @@ export default function AddCollection() {
                       {watch('verify_now') ? `Date recorded automatically: ${formatDate(todayISO())}` : 'Date recorded automatically when it is marked collected'}
                     </p>
                   </Field>
-                  <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting && submitMode.current === 'done'} disabled={formState.isSubmitting} onClick={() => (submitMode.current = 'done')}>
-                    Save collection
+                  <Button type="submit" size="lg" className="w-full" loading={formState.isSubmitting}>
+                    <Plus /> Save Chandha
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    className="w-full"
-                    loading={formState.isSubmitting && submitMode.current === 'another'}
-                    disabled={formState.isSubmitting}
-                    onClick={() => {
-                      submitMode.current = 'another'
-                      void onSubmit()
-                    }}
-                  >
-                    <Plus /> Save & add another
-                  </Button>
-                  {savedCount > 0 && (
-                    <motion.p key={savedCount} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-center text-xs font-medium text-success">
-                      {savedCount} saved in this session
-                    </motion.p>
-                  )}
+                  <p className="text-center text-xs text-muted-foreground">A new form opens right away for the next donor.</p>
                   <Button asChild variant="ghost" className="w-full">
-                    <Link to="/collections">Cancel</Link>
+                    <Link to="/collections">{recent.length ? 'Done' : 'Cancel'}</Link>
                   </Button>
                 </CardContent>
               </Card>
+              <AnimatePresence initial={false}>
+                {recent.length > 0 && (
+                  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                    <Card>
+                      <CardHeader className="pb-2">
+                        <CardTitle className="flex items-center justify-between text-sm">
+                          Saved just now <span className="text-xs font-medium text-muted-foreground">{recent.length}</span>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-1 pt-0">
+                        <AnimatePresence initial={false}>
+                          {recent.map((c) => (
+                            <motion.div
+                              key={c.id}
+                              layout
+                              initial={{ opacity: 0, x: -8, backgroundColor: 'hsl(var(--success) / 0.12)' }}
+                              animate={{ opacity: 1, x: 0, backgroundColor: 'hsl(var(--success) / 0)' }}
+                              transition={{ duration: 0.6 }}
+                              className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5"
+                            >
+                              <Link to={`/collections/${c.id}`} className="min-w-0 flex-1 hover:underline">
+                                <p className="truncate text-sm font-medium">{c.donor?.full_name}</p>
+                                <p className="text-xs text-muted-foreground">{c.status === 'received' ? 'Collected' : 'Pending'}</p>
+                              </Link>
+                              <span className="text-sm font-semibold tabular">{formatINR(c.amount_paise)}</span>
+                              {c.receipt && festival && (
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={`Download receipt for ${c.donor?.full_name}`}
+                                  title="Download receipt"
+                                  onClick={() => downloadReceipt({ ...c.receipt!, reference: c.reference }, festival)}
+                                >
+                                  <Download />
+                                </Button>
+                              )}
+                            </motion.div>
+                          ))}
+                        </AnimatePresence>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <p className="px-1 text-xs text-muted-foreground">
                 Tip: double-tapping Save is safe. Each form has a unique reference, so the same collection is never recorded twice.
               </p>
             </div>
           </motion.form>
-        )}
-      </AnimatePresence>
     </Page>
   )
 }
