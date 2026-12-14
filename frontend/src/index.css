@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 36 50% 98%;
+    --foreground: 20 25% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 20 25% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 25% 12%;
+    --primary: 24 95% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 33 70% 94%;
+    --secondary-foreground: 20 40% 20%;
+    --muted: 33 40% 95%;
+    --muted-foreground: 20 10% 42%;
+    --accent: 38 92% 93%;
+    --accent-foreground: 24 80% 28%;
+    --maroon: 345 65% 32%;
+    --maroon-foreground: 36 80% 96%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 65% 33%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 20 40% 10%;
+    --border: 30 30% 88%;
+    --input: 30 30% 85%;
+    --ring: 24 95% 52%;
+    --radius: 0.85rem;
+
+    /* Chart roles (validated reference palette, light steps) */
+    --chart-surface: #ffffff;
+    --chart-credit: #257de0;
+    --chart-debit: #f47230;
+    --chart-bar: #257de0;
+    --chart-grid: hsl(30 20% 90%);
+    --chart-axis: hsl(20 10% 45%);
+  }
+
+  .dark {
+    --background: 20 18% 7%;
+    --foreground: 36 30% 94%;
+    --card: 20 16% 10%;
+    --card-foreground: 36 30% 94%;
+    --popover: 20 16% 11%;
+    --popover-foreground: 36 30% 94%;
+    --primary: 25 95% 55%;
+    --primary-foreground: 20 30% 8%;
+    --secondary: 20 14% 16%;
+    --secondary-foreground: 36 30% 90%;
+    --muted: 20 12% 15%;
+    --muted-foreground: 30 10% 62%;
+    --accent: 24 40% 18%;
+    --accent-foreground: 36 90% 80%;
+    --maroon: 345 55% 45%;
+    --maroon-foreground: 36 80% 96%;
+    --destructive: 0 65% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 42%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 90% 55%;
+    --warning-foreground: 20 40% 8%;
+    --border: 20 12% 20%;
+    --input: 20 12% 22%;
+    --ring: 25 95% 55%;
+
+    /* Chart roles (dark steps of the same hues) */
+    --chart-surface: #191919;
+    --chart-credit: #338ced;
+    --chart-debit: #e76624;
+    --chart-bar: #338ced;
+    --chart-grid: hsl(20 10% 20%);
+    --chart-axis: hsl(30 10% 62%);
+  }
+
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: 'tnum' 0;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.25);
+  }
+}
+
+@layer components {
+  /* Warm festive backdrop used on auth screens and the dashboard hero */
+  .festive-gradient {
+    background:
+      radial-gradient(1200px 500px at 10% -10%, hsl(38 100% 70% / 0.35), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, hsl(345 80% 60% / 0.18), transparent 60%),
+      radial-gradient(800px 600px at 50% 120%, hsl(24 95% 55% / 0.25), transparent 60%);
+  }
+  .hero-card {
+    background:
+      radial-gradient(600px 220px at 85% 0%, hsl(45 100% 70% / 0.45), transparent 60%),
+      linear-gradient(135deg, hsl(24 95% 52%), hsl(14 85% 48%) 55%, hsl(345 65% 36%));
+  }
+  .rangoli-pattern {
+    background-image: radial-gradient(circle at center, hsl(var(--primary) / 0.12) 1.5px, transparent 1.6px);
+    background-size: 22px 22px;
+  }
+  .glass {
+    @apply bg-card/70 backdrop-blur-xl;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-border;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Chevron for native <select> (kept out of Tailwind classes so tailwind-merge doesn't drop bg-card) */
+.select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.6rem center;
+  background-repeat: no-repeat;
+}
+.select-chevron option {
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }

@@ -1,0 +1,72 @@
+# Database design
+
+PostgreSQL on Supabase. Money rules are enforced **in the database**, so neither the API nor a direct PostgREST call can bypass them.
+
+## Principles
+
+1. **Integer paise.** Every amount column is `bigint` paise (₹1 = 100) with `check (amount_paise > 0)`. No floats anywhere.
+2. **Single source of truth.** The balance is `sum(credits) − sum(debits)` over `transactions` (view `festival_balances`). Nothing stores a running balance.
+3. **Immutable ledger.** `transactions`, `auction_bids`, `audit_logs` and issued `receipts` reject `UPDATE`/`DELETE` through triggers, and API roles hold no write grants on them. `TRUNCATE` is blocked too.
+4. **Reversals, not deletes.** `reverse_transaction()` posts an opposite-direction entry linked by `reversal_of` (unique, so each entry reverses at most once; a reversal can't itself be reversed). It marks the source record `reversed` and cancels its receipt.
+5. **No duplicates.** Each ledger entry has a unique `reference` derived from its source (`COL:<id>`, `AUC:<id>`, `EXP:<id>`, `REV:<id>`, `OPEN:<festival>`). Business records carry unique human references (`CH-…`, `AU-…`, `EX-…`). The API derives them from an `Idempotency-Key`, so a retried request returns the original row.
+6. **Separate states.** Collections: `pending → received | rejected`, then `received → reversed`. Expenses: `pending → approved | rejected`, `approved → paid`, then `paid → reversed`. Only *received* and *paid* touch the ledger.
+7. **Atomic operations.** Every money movement is one `SECURITY DEFINER` function that checks permissions, locks the row (`FOR UPDATE`), changes status, posts the ledger entry and issues the receipt in a single transaction.
+
+## Entity overview
+
+```
+auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─< donors ─< collections ─1:1─ receipts
+                        │         │                         ├─< auctions ─< auction_bids
+                        │       roles                       ├─< expense_categories ─< expenses ─< approvals
+                        │                                   ├─< transactions (ledger; source_type + source_id)
+                        └── actor of audit_logs             ├─< file_attachments (Google Drive ids)
+                                                            └─< audit_logs
+```
+
+## Tables
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `users` | `id` (= `auth.users.id`), `email`, `full_name`, `phone` | Created by trigger on sign-up |
+| `festivals` | `name`, `year`, `start_date`, `end_date`, `is_active` | Partial unique index keeps one active festival |
+| `roles` | `code` (admin/treasurer/member), `permissions text[]` | Admin = `['*']`, not editable |
+| `festival_members` | `festival_id`, `user_id`, `role_code`, `is_active` | Unique (festival, user) |
+| `donors` | `full_name`, `phone`, `area` | Unique phone per festival |
+| `collections` | `donor_id`, `amount_paise`, `payment_mode`, `status`, `reference`, `collected_by`, `verified_by` | Inserted only as `pending` (RLS) |
+| `auctions` | `item_name`, `base_price_paise`, `status`, `winning_bid_id` | open → closed → paid; cancelled; reversed |
+| `auction_bids` | `auction_id`, `bidder_name`, `amount_paise` | Trigger: auction open, ≥ base, > current highest |
+| `expense_categories` | `name`, `color`, `budget_paise` | 8 defaults seeded per festival |
+| `expenses` | `category_id`, `title`, `vendor`, `amount_paise`, `status`, `submitted_by`, `approved_by`, `paid_by` | |
+| `approvals` | `expense_id`, `decision`, `remarks`, `decided_by` | Rejection requires remarks |
+| `transactions` | `direction` (credit/debit), `amount_paise`, `source_type`, `source_id`, `reference`, `reversal_of` | The ledger |
+| `receipts` | `receipt_number`, `collection_id` / `auction_id`, `status` | Number from a global sequence, per year |
+| `file_attachments` | `entity_type`, `entity_id`, `drive_file_id`, `web_view_link` | Files live in Google Drive |
+| `audit_logs` | `table_name`, `record_id`, `action`, `old_data`, `new_data`, `changed_fields`, `actor_id` | Written by trigger with `auth.uid()` |
+
+## Functions (RPC)
+
+| Function | Permission | Effect |
+|---|---|---|
+| `create_festival` | first user, then admin | Festival + admin membership + categories + opening credit |
+| `activate_festival` | `settings.manage` | Switches the active festival |
+| `verify_collection` | `collections.verify` | pending → received, credit, receipt |
+| `reject_collection` | `collections.verify` | pending → rejected (reason required) |
+| `close_auction` / `cancel_auction` | `auctions.manage` | Picks the highest bid / cancels |
+| `record_auction_payment` | `collections.verify` | closed → paid, credit, receipt |
+| `decide_expense` | `expenses.approve` | Approve or reject; non-admins can't decide their own |
+| `pay_expense` | `expenses.pay` | approved → paid, debit |
+| `reverse_transaction` | `transactions.reverse` | Opposite entry + source marked reversed |
+| `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
+
+`post_ledger_entry` and `issue_receipt` are internal: `EXECUTE` is revoked from API roles.
+
+## Row-level security
+
+- Every table has RLS enabled. `anon` has no access.
+- Members read only rows of festivals they belong to (`is_festival_member`).
+- Direct writes are limited to safe cases (insert a *pending* collection, a donor, a bid, a *pending* expense, an attachment). Status changes happen only through the RPCs above.
+- `has_permission(festival, permission)` reads the caller's role, so permission edits take effect immediately.
+
+## Verified behaviour
+
+The migrations were applied to PostgreSQL 18 and exercised with 25 scenario checks: permission denials, double verify, duplicate references, ledger update/delete, double reversal, low and late bids, self-approval, paying unapproved bills, audit actor capture, and cross-festival isolation.

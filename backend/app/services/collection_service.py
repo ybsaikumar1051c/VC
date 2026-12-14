@@ -1,0 +1,201 @@
+"""Chandha collections and donors."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app.core.dependencies import FestivalContext, validate_uuid
+from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
+from app.core.permissions import Permission
+from app.database.supabase_client import SupabaseClient
+from app.schemas.collection import CollectionCreate, DonorCreate, DonorUpdate
+from app.schemas.common import Page
+from app.services._query import page_of, safe_search
+from app.utils.dates import today_ist
+from app.utils.reference import make_reference
+
+COLLECTION_SELECT = (
+    "*,donor:donors!inner(id,full_name,phone,area),"
+    "collector:users!collections_collected_by_fkey(id,full_name),"
+    "verifier:users!collections_verified_by_fkey(id,full_name)"
+)
+
+
+# ---------------------------------------------------------------- donors
+async def list_donors(db: SupabaseClient, ctx: FestivalContext, *, search: str | None, area: str | None, page: int, page_size: int) -> Page[Any]:
+    params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "*", "order": "full_name.asc"}
+    term = safe_search(search)
+    if term:
+        params["or"] = f"(full_name.ilike.*{term}*,phone.ilike.*{term}*,area.ilike.*{term}*)"
+    if area:
+        params["area"] = f"eq.{area}"
+    rows, total = await db.select("donors", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
+
+    # Attach received totals per donor for this page
+    if rows:
+        ids = ",".join(r["id"] for r in rows)
+        cols, _ = await db.select(
+            "collections",
+            ctx.token,
+            {"donor_id": f"in.({ids})", "status": "eq.received", "select": "donor_id,amount_paise"},
+        )
+        totals: dict[str, int] = {}
+        counts: dict[str, int] = {}
+        for c in cols:
+            totals[c["donor_id"]] = totals.get(c["donor_id"], 0) + c["amount_paise"]
+            counts[c["donor_id"]] = counts.get(c["donor_id"], 0) + 1
+        for r in rows:
+            r["total_paise"] = totals.get(r["id"], 0)
+            r["collection_count"] = counts.get(r["id"], 0)
+    return page_of(rows, total, page, page_size)
+
+
+async def get_donor(db: SupabaseClient, ctx: FestivalContext, donor_id: str) -> dict[str, Any]:
+    validate_uuid(donor_id)
+    donor = await db.select_one("donors", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "*"})
+    if not donor:
+        raise NotFoundError("Donor not found")
+    cols, _ = await db.select(
+        "collections", ctx.token, {"donor_id": f"eq.{donor_id}", "select": "*", "order": "collected_on.desc"}
+    )
+    donor["collections"] = cols
+    donor["total_paise"] = sum(c["amount_paise"] for c in cols if c["status"] == "received")
+    return donor
+
+
+async def create_donor(db: SupabaseClient, ctx: FestivalContext, payload: DonorCreate) -> dict[str, Any]:
+    if not (ctx.can(Permission.DONORS_MANAGE) or ctx.can(Permission.COLLECTIONS_CREATE)):
+        raise PermissionDeniedError("You cannot add donors")
+    data = payload.model_dump(exclude_none=True)
+    data["festival_id"] = ctx.festival_id
+    try:
+        rows = await db.insert("donors", ctx.token, data)
+    except ConflictError as exc:
+        raise ConflictError("A donor with this phone number already exists.") from exc
+    return rows[0]
+
+
+async def update_donor(db: SupabaseClient, ctx: FestivalContext, donor_id: str, payload: DonorUpdate) -> dict[str, Any]:
+    validate_uuid(donor_id)
+    data = payload.model_dump(exclude_unset=True)
+    rows = await db.update("donors", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}"}, data)
+    if not rows:
+        raise NotFoundError("Donor not found")
+    return rows[0]
+
+
+# ---------------------------------------------------------------- collections
+async def list_collections(
+    db: SupabaseClient,
+    ctx: FestivalContext,
+    *,
+    status: str | None,
+    payment_mode: str | None,
+    search: str | None,
+    donor_id: str | None,
+    date_from: str | None,
+    date_to: str | None,
+    page: int,
+    page_size: int,
+) -> Page[Any]:
+    params: dict[str, str] = {
+        "festival_id": f"eq.{ctx.festival_id}",
+        "select": COLLECTION_SELECT,
+        "order": "created_at.desc",
+    }
+    if status:
+        params["status"] = f"eq.{status}"
+    if payment_mode:
+        params["payment_mode"] = f"eq.{payment_mode}"
+    if donor_id:
+        params["donor_id"] = f"eq.{validate_uuid(donor_id)}"
+    if date_from and date_to:
+        params["and"] = f"(collected_on.gte.{date_from},collected_on.lte.{date_to})"
+    elif date_from:
+        params["collected_on"] = f"gte.{date_from}"
+    elif date_to:
+        params["collected_on"] = f"lte.{date_to}"
+    term = safe_search(search)
+    if term:
+        if term.upper().startswith("CH-"):
+            params["reference"] = f"ilike.*{term}*"
+        else:
+            params["donor.full_name"] = f"ilike.*{term}*"
+    rows, total = await db.select("collections", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
+    return page_of(rows, total, page, page_size)
+
+
+async def get_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str) -> dict[str, Any]:
+    validate_uuid(collection_id)
+    row = await db.select_one(
+        "collections",
+        ctx.token,
+        {"id": f"eq.{collection_id}", "festival_id": f"eq.{ctx.festival_id}", "select": COLLECTION_SELECT},
+    )
+    if not row:
+        raise NotFoundError("Collection not found")
+    row["receipt"] = await db.select_one(
+        "receipts", ctx.token, {"source_type": "eq.collection", "source_id": f"eq.{collection_id}", "select": "*"}
+    )
+    row["transactions"], _ = await db.select(
+        "transactions", ctx.token, {"source_id": f"eq.{collection_id}", "select": "*", "order": "created_at.asc"}
+    )
+    row["attachments"], _ = await db.select(
+        "file_attachments", ctx.token, {"entity_type": "eq.collection", "entity_id": f"eq.{collection_id}", "select": "*"}
+    )
+    return row
+
+
+async def create_collection(
+    db: SupabaseClient, ctx: FestivalContext, payload: CollectionCreate, idempotency_key: str | None
+) -> dict[str, Any]:
+    reference = make_reference("collection", idempotency_key)
+
+    # Idempotent replay: same key -> return the record created the first time.
+    if idempotency_key:
+        existing = await db.select_one("collections", ctx.token, {"reference": f"eq.{reference}", "select": "id"})
+        if existing:
+            return await get_collection(db, ctx, existing["id"])
+
+    donor_id = payload.donor_id
+    if donor_id:
+        validate_uuid(donor_id, "donor id")
+    elif payload.new_donor:
+        donor_id = (await create_donor(db, ctx, payload.new_donor))["id"]
+    else:
+        raise ConflictError("Choose an existing donor or enter new donor details.")
+
+    data = {
+        "festival_id": ctx.festival_id,
+        "donor_id": donor_id,
+        "amount_paise": payload.amount_paise,
+        "payment_mode": payload.payment_mode,
+        "payment_reference": payload.payment_reference,
+        "collected_on": (payload.collected_on or today_ist()).isoformat(),
+        "notes": payload.notes,
+        "reference": reference,
+        "collected_by": ctx.user.id,
+    }
+    try:
+        row = (await db.insert("collections", ctx.token, data))[0]
+    except ConflictError:
+        existing = await db.select_one("collections", ctx.token, {"reference": f"eq.{reference}", "select": "id"})
+        if existing:
+            return await get_collection(db, ctx, existing["id"])
+        raise
+
+    if payload.verify_now and ctx.can(Permission.COLLECTIONS_VERIFY):
+        await db.rpc("verify_collection", ctx.token, {"p_collection": row["id"]})
+    return await get_collection(db, ctx, row["id"])
+
+
+async def verify_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str) -> dict[str, Any]:
+    validate_uuid(collection_id)
+    await db.rpc("verify_collection", ctx.token, {"p_collection": collection_id})
+    return await get_collection(db, ctx, collection_id)
+
+
+async def reject_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str, reason: str) -> dict[str, Any]:
+    validate_uuid(collection_id)
+    await db.rpc("reject_collection", ctx.token, {"p_collection": collection_id, "p_reason": reason})
+    return await get_collection(db, ctx, collection_id)

@@ -1,0 +1,17 @@
+import type { CategoryInput, Expense, ExpenseCategory, ExpenseInput, ExpenseStatus } from '@/types/expense'
+import type { Page, PaymentMode } from '@/types/user'
+import { http, withIdempotency } from './api'
+
+export const expenseService = {
+  list: (params: { status?: ExpenseStatus | ''; category_id?: string; search?: string; page?: number; page_size?: number }) =>
+    http.get<Page<Expense>>('/expenses', { params }),
+  get: (id: string) => http.get<Expense>(`/expenses/${id}`),
+  create: (body: ExpenseInput, key: string) => http.post<Expense>('/expenses', body, withIdempotency(key)),
+  decide: (id: string, decision: 'approved' | 'rejected', remarks?: string) =>
+    http.post<Expense>(`/expenses/${id}/decision`, { decision, remarks: remarks || null }),
+  pay: (id: string, payment_mode: PaymentMode, payment_reference?: string) =>
+    http.post<Expense>(`/expenses/${id}/pay`, { payment_mode, payment_reference: payment_reference || null }),
+  categories: () => http.get<ExpenseCategory[]>('/expenses/categories'),
+  createCategory: (body: CategoryInput) => http.post<ExpenseCategory>('/expenses/categories', body),
+  updateCategory: (id: string, body: Partial<CategoryInput>) => http.patch<ExpenseCategory>(`/expenses/categories/${id}`, body),
+}

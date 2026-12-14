@@ -1,0 +1,276 @@
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { Ban, Crown, Download, Radio, Wallet } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { celebrate } from '@/components/common/Celebration'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ErrorState } from '@/components/common/EmptyState'
+import { Loader } from '@/components/common/Loader'
+import { listItem, Page, stagger } from '@/components/common/Motion'
+import { DetailRow, PageHeader } from '@/components/common/PageHeader'
+import { StatusBadge } from '@/components/common/StatusBadge'
+import { Timeline } from '@/components/common/Timeline'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Avatar, Field } from '@/components/ui/misc'
+import { useAuth } from '@/hooks/useAuth'
+import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
+import { downloadReceipt } from '@/lib/pdf'
+import { cn } from '@/lib/utils'
+import { errorMessage } from '@/services/api'
+import { auctionService } from '@/services/auctionService'
+import type { PaymentMode } from '@/types/user'
+import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
+import { formatDate, formatDateTime } from '@/utils/date'
+import { PAYMENT_MODES } from '../collections/AddCollection'
+
+export default function AuctionDetails() {
+  const { id = '' } = useParams()
+  const { can, festival } = useAuth()
+  const { data: a, loading, error, reload } = useFetch(() => auctionService.get(id), [id])
+  const [payOpen, setPayOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
+
+  if (loading && !a) return <Loader />
+  if (error || !a) return <ErrorState message={error ?? 'Not found'} onRetry={reload} />
+
+  return (
+    <Page>
+      <PageHeader
+        backTo="/auction"
+        eyebrow={a.reference}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            {a.item_name} <StatusBadge status={a.status} className="text-sm" />
+          </span>
+        }
+        description={`${formatDate(a.auction_date)} · Base price ${formatINR(a.base_price_paise)}`}
+        actions={
+          <>
+            {a.receipt && festival && (
+              <Button variant="outline" onClick={() => downloadReceipt({ ...a.receipt!, description: `${a.item_name} auction` }, festival)}>
+                <Download /> Receipt
+              </Button>
+            )}
+            {['open', 'closed'].includes(a.status) && can('auctions.manage') && (
+              <Button variant="outline" onClick={() => setCancelOpen(true)}>
+                <Ban /> Cancel
+              </Button>
+            )}
+            {a.status === 'open' && (
+              <Button asChild>
+                <Link to={`/auction/${a.id}/live`}>
+                  <Radio className="animate-pulse" /> Open live bidding
+                </Link>
+              </Button>
+            )}
+            {a.status === 'closed' && can('collections.verify') && (
+              <Button variant="success" onClick={() => setPayOpen(true)}>
+                <Wallet /> Record payment
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {a.winning_bid && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative flex items-center gap-4 overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-r from-amber-100 to-orange-100 p-5 dark:from-amber-950/40 dark:to-orange-950/40"
+        >
+          <motion.div
+            animate={{ rotate: [0, -10, 10, 0], y: [0, -3, 0] }}
+            transition={{ duration: 2, repeat: Infinity, repeatDelay: 2 }}
+            className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-300 to-amber-500 text-white shadow-lg"
+          >
+            <Crown className="h-7 w-7" />
+          </motion.div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Winner</p>
+            <p className="truncate text-xl font-bold">{a.winning_bid.bidder_name}</p>
+            <p className="text-sm text-muted-foreground">
+              {a.status === 'paid' ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}` : 'Payment pending'}
+            </p>
+          </div>
+          <p className="text-2xl font-extrabold tabular">{formatINR(a.winning_bid.amount_paise)}</p>
+        </motion.div>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>All bids ({a.bids?.length ?? 0})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {a.bids?.length ? (
+              <motion.ol variants={stagger} initial="hidden" animate="show" className="space-y-2">
+                {a.bids.map((b, i) => (
+                  <motion.li
+                    key={b.id}
+                    variants={listItem}
+                    className={cn('flex items-center gap-3 rounded-xl p-3', b.id === a.winning_bid_id || (i === 0 && a.status === 'open') ? 'bg-amber-500/10' : 'bg-muted/40')}
+                  >
+                    <span className="w-6 text-center text-sm font-bold text-muted-foreground">#{i + 1}</span>
+                    <Avatar name={b.bidder_name} className="h-8 w-8" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{b.bidder_name}</p>
+                      <p className="text-xs text-muted-foreground">{formatDateTime(b.created_at)}</p>
+                    </div>
+                    <p className="font-bold tabular">{formatINR(b.amount_paise)}</p>
+                  </motion.li>
+                ))}
+              </motion.ol>
+            ) : (
+              <p className="py-6 text-center text-sm text-muted-foreground">No bids yet.</p>
+            )}
+          </CardContent>
+        </Card>
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>Progress</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Timeline
+                steps={[
+                  { label: 'Bidding opened', at: formatDateTime(a.created_at), done: true },
+                  a.status === 'cancelled'
+                    ? { label: 'Cancelled', done: true, tone: 'bad' }
+                    : { label: 'Bidding closed, winner declared', done: !!a.winning_bid_id },
+                  { label: 'Payment received & posted to ledger', at: a.paid_at ? formatDateTime(a.paid_at) : undefined, done: ['paid', 'reversed'].includes(a.status) },
+                  ...(a.status === 'reversed' ? [{ label: 'Payment reversed', done: true, tone: 'bad' as const }] : []),
+                ]}
+              />
+            </CardContent>
+          </Card>
+          {a.description && (
+            <Card>
+              <CardContent className="pt-5">
+                <dl className="divide-y">
+                  <DetailRow label="Description">{a.description}</DetailRow>
+                  {a.payment_reference && <DetailRow label="Payment ref">{a.payment_reference}</DetailRow>}
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <PaymentDialog
+        open={payOpen}
+        onOpenChange={setPayOpen}
+        amount={a.winning_bid?.amount_paise ?? 0}
+        name={a.winning_bid?.bidder_name ?? ''}
+        onPay={async (mode, ref) => {
+          await auctionService.pay(a.id, mode, ref)
+          celebrate()
+          toast.success('Payment recorded — credit posted and receipt issued')
+          notifyDataChanged()
+        }}
+      />
+      <ConfirmDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        title="Cancel this auction?"
+        description="No money has been received, so nothing changes in the ledger."
+        confirmLabel="Cancel auction"
+        variant="destructive"
+        onConfirm={async () => {
+          try {
+            await auctionService.cancel(a.id)
+            toast.success('Auction cancelled')
+            notifyDataChanged()
+          } catch (e) {
+            toast.error(errorMessage(e))
+            throw e
+          }
+        }}
+      />
+    </Page>
+  )
+}
+
+/** Shared "record payment" dialog (auctions and expenses). */
+export function PaymentDialog({
+  open,
+  onOpenChange,
+  amount,
+  name,
+  title = 'Record payment received',
+  confirmLabel = 'Confirm payment',
+  onPay,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  amount: number
+  name: string
+  title?: string
+  confirmLabel?: string
+  onPay: (mode: PaymentMode, ref?: string) => Promise<void>
+}) {
+  const [mode, setMode] = useState<PaymentMode>('cash')
+  const [ref, setRef] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !busy && onOpenChange(o)}
+      title={title}
+      description={`${formatINR(amount)} · ${name}`}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="success"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await onPay(mode, ref.trim() || undefined)
+                onOpenChange(false)
+              } catch (e) {
+                toast.error(errorMessage(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-4 gap-2">
+          {PAYMENT_MODES.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              onClick={() => setMode(m.value)}
+              className={cn(
+                'flex flex-col items-center gap-1.5 rounded-xl border p-3 text-xs font-semibold transition',
+                mode === m.value ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary' : 'hover:bg-accent/50',
+              )}
+            >
+              <m.icon className="h-5 w-5" /> {m.label}
+            </button>
+          ))}
+        </div>
+        {mode !== 'cash' && (
+          <Field label="Transaction / cheque reference">
+            <Input value={ref} onChange={(e) => setRef(e.target.value)} />
+          </Field>
+        )}
+        <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">
+          This posts one entry to the ledger. It can't be edited later — mistakes are corrected with a reversal entry.
+        </p>
+      </div>
+    </Dialog>
+  )
+}

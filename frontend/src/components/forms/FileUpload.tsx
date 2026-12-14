@@ -1,0 +1,183 @@
+import { useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { CheckCircle2, FileText, ImageIcon, Loader2, UploadCloud, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from '@/services/uploadService'
+import type { FileAttachment } from '@/types/transaction'
+
+interface Pending {
+  id: string
+  file: File
+  progress: number
+  status: 'uploading' | 'done' | 'error'
+  preview?: string
+}
+
+function formatSize(bytes: number) {
+  return bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
+}
+
+/**
+ * Drag-and-drop bill upload with previews and animated progress.
+ * `onUpload` does the actual upload (so the parent decides the record it's attached to).
+ */
+export function FileUpload({
+  onUpload,
+  disabled,
+  compact,
+}: {
+  onUpload: (file: File, onProgress: (p: number) => void) => Promise<FileAttachment | void>
+  disabled?: boolean
+  compact?: boolean
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const [items, setItems] = useState<Pending[]>([])
+
+  async function handleFiles(files: FileList | File[]) {
+    for (const file of Array.from(files)) {
+      if (!ACCEPTED_TYPES.includes(file.type)) {
+        toast.error(`${file.name}: only images (JPG, PNG, WEBP, HEIC) or PDF`)
+        continue
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        toast.error(`${file.name} is larger than 10 MB`)
+        continue
+      }
+      const id = `${file.name}-${Date.now()}`
+      const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
+      setItems((prev) => [...prev, { id, file, progress: 0, status: 'uploading', preview }])
+      const update = (patch: Partial<Pending>) => setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+      try {
+        await onUpload(file, (progress) => update({ progress }))
+        update({ status: 'done', progress: 100 })
+        setTimeout(() => setItems((prev) => prev.filter((p) => p.id !== id)), 1800)
+      } catch (e) {
+        update({ status: 'error' })
+        toast.error((e as Error).message || 'Upload failed')
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <motion.button
+        type="button"
+        disabled={disabled}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          if (!disabled) void handleFiles(e.dataTransfer.files)
+        }}
+        animate={dragging ? { scale: 1.02 } : { scale: 1 }}
+        className={cn(
+          'group flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+          compact ? 'px-4 py-5' : 'px-6 py-8',
+          dragging ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50 hover:bg-accent/40',
+        )}
+      >
+        <motion.div
+          animate={dragging ? { y: -6 } : { y: 0 }}
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform group-hover:-translate-y-1"
+        >
+          <UploadCloud className="h-5 w-5" />
+        </motion.div>
+        <p className="text-sm font-medium">{dragging ? 'Drop to upload' : 'Upload bill or photo'}</p>
+        <p className="text-xs text-muted-foreground">Drag & drop or tap to choose · JPG, PNG, PDF up to 10 MB</p>
+      </motion.button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_TYPES.join(',')}
+        capture="environment"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void handleFiles(e.target.files)
+          e.target.value = ''
+        }}
+      />
+
+      <AnimatePresence initial={false}>
+        {items.map((item) => (
+          <motion.div
+            key={item.id}
+            layout
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center gap-3 rounded-xl border bg-card p-2.5">
+              {item.preview ? (
+                <img src={item.preview} alt="" className="h-10 w-10 rounded-lg object-cover" />
+              ) : (
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  {item.file.type === 'application/pdf' ? <FileText className="h-5 w-5" /> : <ImageIcon className="h-5 w-5" />}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{item.file.name}</p>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+                  <motion.div
+                    className={cn('h-full rounded-full', item.status === 'error' ? 'bg-destructive' : item.status === 'done' ? 'bg-success' : 'bg-primary')}
+                    animate={{ width: `${item.status === 'uploading' ? Math.max(8, item.progress) : 100}%` }}
+                  />
+                </div>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{formatSize(item.file.size)}</p>
+              </div>
+              {item.status === 'uploading' && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+              {item.status === 'done' && (
+                <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500 }}>
+                  <CheckCircle2 className="h-5 w-5 text-success" />
+                </motion.span>
+              )}
+              {item.status === 'error' && (
+                <button onClick={() => setItems((prev) => prev.filter((p) => p.id !== item.id))} className="rounded-full p-1 hover:bg-muted" aria-label="Dismiss">
+                  <X className="h-4 w-4 text-destructive" />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+export function AttachmentGrid({ items }: { items: FileAttachment[] }) {
+  if (!items.length) return <p className="text-sm text-muted-foreground">No files attached yet.</p>
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {items.map((f, i) => (
+        <motion.a
+          key={f.id}
+          href={f.web_view_link ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: i * 0.05 }}
+          whileHover={{ y: -3 }}
+          className="group overflow-hidden rounded-xl border bg-card"
+        >
+          {f.thumbnail_link ? (
+            <img src={f.thumbnail_link} alt={f.file_name} className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+          ) : (
+            <div className="flex aspect-[4/3] items-center justify-center bg-muted text-muted-foreground">
+              <FileText className="h-8 w-8" />
+            </div>
+          )}
+          <p className="truncate px-2.5 py-2 text-xs font-medium">{f.file_name}</p>
+        </motion.a>
+      ))}
+    </div>
+  )
+}

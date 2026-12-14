@@ -1,0 +1,1007 @@
+/**
+ * In-browser implementation of the Vinayaka Finance API for demo mode.
+ *
+ * It mirrors the backend + database rules: pending → verified collections
+ * post exactly one credit, approved → paid expenses post one debit, entries
+ * are never edited (reversals instead), references are unique, permissions
+ * are enforced per role, and every change is written to the audit log.
+ * Data persists in localStorage.
+ */
+import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import { DEMO_MODE } from '@/lib/config'
+import { buildSeed, DEMO_USERS } from './seed'
+
+type Row = Record<string, any>
+
+export interface MockDB {
+  version: number
+  currentUserId: string | null
+  receiptSeq: number
+  auditSeq: number
+  users: Row[]
+  festivals: Row[]
+  members: Row[]
+  roles: Row[]
+  donors: Row[]
+  collections: Row[]
+  auctions: Row[]
+  bids: Row[]
+  categories: Row[]
+  expenses: Row[]
+  approvals: Row[]
+  transactions: Row[]
+  receipts: Row[]
+  attachments: Row[]
+  audit: Row[]
+}
+
+const STORAGE_KEY = 'vf-demo-db'
+const DB_VERSION = 3
+
+const ROLE_DEFAULTS = [
+  { code: 'admin', name: 'Admin', description: 'Full control over the festival, members and settings', permissions: ['*'], is_system: true },
+  {
+    code: 'treasurer', name: 'Treasurer', description: 'Verifies money received, approves and pays expenses', is_system: true,
+    permissions: ['collections.create', 'collections.verify', 'donors.manage', 'auctions.manage', 'auctions.bid', 'expenses.create',
+      'expenses.approve', 'expenses.pay', 'transactions.reverse', 'reports.export', 'audit.view'],
+  },
+  { code: 'member', name: 'Member', description: 'Records collections, bids and submits expenses', is_system: true,
+    permissions: ['collections.create', 'donors.manage', 'auctions.bid', 'expenses.create'] },
+]
+const ALL_PERMS = ['collections.create', 'collections.verify', 'donors.manage', 'auctions.manage', 'auctions.bid', 'expenses.create',
+  'expenses.approve', 'expenses.pay', 'transactions.reverse', 'reports.export', 'members.manage', 'settings.manage', 'audit.view']
+const DEFAULT_CATEGORIES: [string, string][] = [
+  ['Idol & Decoration', '#f97316'], ['Pooja Samagri', '#eab308'], ['Prasadam & Food', '#16a34a'], ['Lighting & Sound', '#2563eb'],
+  ['Pandal & Tent', '#9333ea'], ['Cultural Events', '#db2777'], ['Immersion', '#0891b2'], ['Miscellaneous', '#64748b'],
+]
+const MODES = ['cash', 'upi', 'bank_transfer', 'cheque']
+
+class ApiFail extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message)
+  }
+}
+const fail = (status: number, code: string, message: string): never => {
+  throw new ApiFail(status, code, message)
+}
+
+let uidCounter = 0
+const uid = () => {
+  uidCounter++
+  const hex = (n: number) => Math.floor(Math.random() * 16 ** n).toString(16).padStart(n, '0')
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(8)}${String(uidCounter % 10000).padStart(4, '0')}`
+}
+const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+function refFrom(prefix: string, key?: string | null) {
+  let h = 2166136261
+  const s = key ? `${prefix}:${key}` : `${prefix}:${Math.random()}:${Date.now()}`
+  let out = ''
+  for (let round = 0; round < 10; round++) {
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i) ^ round, 16777619)
+    out += ALPHA[(h >>> 0) % 32]
+  }
+  return `${prefix}-${out}`
+}
+const today = () => new Date().toISOString().slice(0, 10)
+
+// ------------------------------------------------------------------ storage
+// Initialised at the bottom of the module, once every helper exists.
+let db: MockDB = null as unknown as MockDB
+
+function emptyDB(): MockDB {
+  return {
+    version: DB_VERSION, currentUserId: null, receiptSeq: 0, auditSeq: 0, users: [], festivals: [], members: [],
+    roles: structuredClone(ROLE_DEFAULTS), donors: [], collections: [], auctions: [], bids: [], categories: [], expenses: [],
+    approvals: [], transactions: [], receipts: [], attachments: [], audit: [],
+  }
+}
+
+function load(): MockDB {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as MockDB
+      if (parsed.version === DB_VERSION) return parsed
+    }
+  } catch {
+    /* corrupted: rebuild */
+  }
+  db = seed()
+  save() // persist so ids stay stable across reloads
+  return db
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db))
+  } catch {
+    /* quota exceeded — keep in memory */
+  }
+}
+
+export function resetDemoData() {
+  const current = db?.currentUserId ?? null
+  db = seed()
+  db.currentUserId = current
+  save()
+}
+
+export function demoSignIn(userId: string) {
+  db.currentUserId = userId
+  save()
+}
+
+export function demoSignOut() {
+  db.currentUserId = null
+  save()
+}
+
+export function demoCurrentUser() {
+  return db.users.find((u) => u.id === db.currentUserId) ?? null
+}
+
+export function demoUsers() {
+  return DEMO_USERS
+}
+
+// ------------------------------------------------------------------ core ops (shared by seed + handlers)
+let actor: string | null = null
+let clock: string | null = null
+const now = () => clock ?? new Date().toISOString()
+
+function audit(table: string, before: Row | null, after: Row | null) {
+  const row = after ?? before!
+  let festival_id = row.festival_id ?? null
+  if (table === 'festivals') festival_id = row.id
+  if (table === 'auction_bids') festival_id = db.auctions.find((a) => a.id === row.auction_id)?.festival_id ?? null
+  if (table === 'approvals') festival_id = db.expenses.find((e) => e.id === row.expense_id)?.festival_id ?? null
+  const changed = before && after ? Object.keys(after).filter((k) => k !== 'updated_at' && JSON.stringify(after[k]) !== JSON.stringify(before[k])) : null
+  if (before && after && !changed?.length) return
+  db.audit.push({
+    id: ++db.auditSeq, festival_id, table_name: table, record_id: row.id ?? null,
+    action: before && after ? 'UPDATE' : after ? 'INSERT' : 'DELETE',
+    old_data: before ? structuredClone(before) : null, new_data: after ? structuredClone(after) : null,
+    changed_fields: changed, actor_id: actor, created_at: now(),
+  })
+}
+
+function insert<T extends Row>(table: keyof MockDB, auditName: string, row: T): T {
+  ;(db[table] as Row[]).push(row)
+  audit(auditName, null, row)
+  return row
+}
+
+function patch(_table: keyof MockDB, auditName: string, row: Row, changes: Row) {
+  const before = structuredClone(row)
+  Object.assign(row, changes, 'updated_at' in row ? { updated_at: now() } : {})
+  audit(auditName, before, row)
+  return row
+}
+
+function permsOf(userId: string | null, festivalId: string): string[] | null {
+  const m = db.members.find((x) => x.festival_id === festivalId && x.user_id === userId && x.is_active)
+  if (!m) return null
+  return db.roles.find((r) => r.code === m.role_code)?.permissions ?? []
+}
+function can(festivalId: string, perm: string, userId = actor): boolean {
+  const p = permsOf(userId, festivalId)
+  return !!p && (p.includes('*') || p.includes(perm))
+}
+function requirePerm(festivalId: string, perm: string) {
+  if (!can(festivalId, perm)) fail(403, 'permission_denied', `Permission denied: ${perm}`)
+}
+
+function postLedger(fid: string, direction: 'credit' | 'debit', amount: number, source_type: string, source_id: string | null,
+  reference: string, description: string, payment_mode: string | null, reversal_of: string | null = null) {
+  if (amount <= 0) fail(400, 'bad_request', 'Ledger amounts must be positive')
+  if (db.transactions.some((t) => t.reference === reference)) fail(409, 'conflict', `Duplicate ledger entry for reference ${reference}`)
+  return insert('transactions', 'transactions', {
+    id: uid(), festival_id: fid, direction, amount_paise: amount, source_type, source_id, reference, description,
+    payment_mode, reversal_of, transaction_date: now().slice(0, 10), created_by: actor, created_at: now(),
+  })
+}
+
+function issueReceipt(fid: string, source_type: string, source_id: string, donor_name: string, amount: number, mode: string | null) {
+  const year = db.festivals.find((f) => f.id === fid)?.year ?? new Date().getFullYear()
+  db.receiptSeq += 1
+  return insert('receipts', 'receipts', {
+    id: uid(), festival_id: fid, receipt_no: `VF/${year}/${String(db.receiptSeq).padStart(6, '0')}`, source_type, source_id,
+    donor_name, amount_paise: amount, payment_mode: mode, issued_by: actor, issued_at: now(), cancelled_at: null, cancel_reason: null,
+  })
+}
+
+const ops = {
+  createFestival(input: Row, at?: string) {
+    if (at) clock = at
+    if (db.festivals.length && !db.members.some((m) => m.user_id === actor && m.role_code === 'admin' && m.is_active))
+      fail(403, 'permission_denied', 'Only admins can create festivals')
+    if (input.make_active !== false) db.festivals.forEach((f) => (f.is_active = false))
+    const f = insert('festivals', 'festivals', {
+      id: uid(), name: input.name, year: input.year, location: input.location ?? null, festival_date: input.festival_date ?? null,
+      start_date: input.start_date, end_date: input.end_date, currency: 'INR', is_active: input.make_active !== false,
+      created_by: actor, created_at: now(), updated_at: now(),
+    })
+    insert('members', 'festival_members', { id: uid(), festival_id: f.id, user_id: actor, role_code: 'admin', is_active: true, created_at: now() })
+    for (const [name, color] of DEFAULT_CATEGORIES)
+      db.categories.push({ id: uid(), festival_id: f.id, name, color, budget_paise: null, created_at: now() })
+    if (input.opening_balance_paise > 0)
+      postLedger(f.id, 'credit', input.opening_balance_paise, 'opening', f.id, `OPEN:${f.id}`, 'Opening balance carried forward', null)
+    return f.id as string
+  },
+  addDonor(fid: string, d: Row, at?: string) {
+    if (at) clock = at
+    if (d.phone && db.donors.some((x) => x.festival_id === fid && x.phone === d.phone))
+      fail(409, 'conflict', 'A donor with this phone number already exists.')
+    return insert('donors', 'donors', {
+      id: uid(), festival_id: fid, full_name: d.full_name, phone: d.phone ?? null, email: d.email ?? null, address: d.address ?? null,
+      area: d.area ?? null, notes: d.notes ?? null, created_by: actor, created_at: now(), updated_at: now(),
+    }).id as string
+  },
+  addCollection(fid: string, donorId: string, amount: number, mode: string, at?: string, by?: string, extra: Row = {}) {
+    if (at) clock = at
+    if (by) actor = by
+    return insert('collections', 'collections', {
+      id: uid(), festival_id: fid, donor_id: donorId, amount_paise: amount, payment_mode: mode, payment_reference: extra.payment_reference ?? null,
+      status: 'pending', reference: extra.reference ?? refFrom('CH'), collected_by: actor, collected_on: extra.collected_on ?? now().slice(0, 10),
+      verified_by: null, verified_at: null, rejection_reason: null, notes: extra.notes ?? null, created_at: now(), updated_at: now(),
+    }).id as string
+  },
+  verify(id: string, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const c = db.collections.find((x) => x.id === id) ?? fail(404, 'not_found', 'Collection not found')
+    requirePerm(c.festival_id, 'collections.verify')
+    if (c.status !== 'pending') fail(400, 'bad_request', `Only pending collections can be verified (current: ${c.status})`)
+    const donor = db.donors.find((d) => d.id === c.donor_id)!
+    patch('collections', 'collections', c, { status: 'received', verified_by: actor, verified_at: now() })
+    postLedger(c.festival_id, 'credit', c.amount_paise, 'collection', c.id, `COL:${c.id}`, `Chandha from ${donor.full_name}`, c.payment_mode)
+    issueReceipt(c.festival_id, 'collection', c.id, donor.full_name, c.amount_paise, c.payment_mode)
+  },
+  reject(id: string, reason: string, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const c = db.collections.find((x) => x.id === id) ?? fail(404, 'not_found', 'Collection not found')
+    requirePerm(c.festival_id, 'collections.verify')
+    if (c.status !== 'pending') fail(400, 'bad_request', `Only pending collections can be rejected (current: ${c.status})`)
+    if (!reason?.trim()) fail(422, 'validation_error', 'A reason is required to reject a collection')
+    patch('collections', 'collections', c, { status: 'rejected', rejection_reason: reason, verified_by: actor, verified_at: now() })
+  },
+  addAuction(fid: string, a: Row, at?: string, extra: Row = {}) {
+    if (at) clock = at
+    return insert('auctions', 'auctions', {
+      id: uid(), festival_id: fid, item_name: a.item_name, description: a.description ?? null, base_price_paise: a.base_price_paise ?? 0,
+      auction_date: a.auction_date ?? today(), status: 'open', winning_bid_id: null, payment_mode: null, payment_reference: null,
+      paid_at: null, reference: extra.reference ?? refFrom('AU'), created_by: actor, created_at: now(), updated_at: now(),
+    }).id as string
+  },
+  bid(auctionId: string, name: string, amount: number, at?: string, by?: string, extra: Row = {}) {
+    if (at) clock = at
+    if (by) actor = by
+    const a = db.auctions.find((x) => x.id === auctionId) ?? fail(404, 'not_found', 'Auction not found')
+    if (a.status !== 'open') fail(400, 'bad_request', `Bids are closed for this auction (status: ${a.status})`)
+    if (amount < a.base_price_paise) fail(400, 'bad_request', 'Bid must be at least the base price')
+    const top = Math.max(0, ...db.bids.filter((b) => b.auction_id === auctionId).map((b) => b.amount_paise))
+    if (top && amount <= top) fail(400, 'bad_request', 'Bid must be higher than the current highest bid')
+    insert('bids', 'auction_bids', {
+      id: uid(), auction_id: auctionId, donor_id: extra.donor_id ?? null, bidder_name: name, bidder_phone: extra.bidder_phone ?? null,
+      amount_paise: amount, reference: extra.reference ?? refFrom('BID'), created_by: actor, created_at: now(),
+    })
+  },
+  closeAuction(id: string, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const a = db.auctions.find((x) => x.id === id) ?? fail(404, 'not_found', 'Auction not found')
+    requirePerm(a.festival_id, 'auctions.manage')
+    if (a.status !== 'open') fail(400, 'bad_request', `Only open auctions can be closed (current: ${a.status})`)
+    const top = db.bids.filter((b) => b.auction_id === id).sort((x, y) => y.amount_paise - x.amount_paise || x.created_at.localeCompare(y.created_at))[0]
+    if (!top) fail(400, 'bad_request', 'Cannot close an auction with no bids. Cancel it instead.')
+    patch('auctions', 'auctions', a, { status: 'closed', winning_bid_id: top.id })
+  },
+  cancelAuction(id: string) {
+    const a = db.auctions.find((x) => x.id === id) ?? fail(404, 'not_found', 'Auction not found')
+    requirePerm(a.festival_id, 'auctions.manage')
+    if (!['open', 'closed'].includes(a.status)) fail(400, 'bad_request', `Only open or closed (unpaid) auctions can be cancelled (current: ${a.status})`)
+    patch('auctions', 'auctions', a, { status: 'cancelled' })
+  },
+  payAuction(id: string, mode: string, at?: string, by?: string, ref: string | null = null) {
+    if (at) clock = at
+    if (by) actor = by
+    const a = db.auctions.find((x) => x.id === id) ?? fail(404, 'not_found', 'Auction not found')
+    requirePerm(a.festival_id, 'collections.verify')
+    if (a.status !== 'closed') fail(400, 'bad_request', `Payment can only be recorded for a closed auction (current: ${a.status})`)
+    if (!MODES.includes(mode)) fail(422, 'validation_error', 'Invalid payment mode')
+    const bid = db.bids.find((b) => b.id === a.winning_bid_id)!
+    patch('auctions', 'auctions', a, { status: 'paid', payment_mode: mode, payment_reference: ref, paid_at: now() })
+    postLedger(a.festival_id, 'credit', bid.amount_paise, 'auction', a.id, `AUC:${a.id}`, `${a.item_name} auction - ${bid.bidder_name}`, mode)
+    issueReceipt(a.festival_id, 'auction', a.id, bid.bidder_name, bid.amount_paise, mode)
+  },
+  addExpense(fid: string, e: Row, at?: string, by?: string, extra: Row = {}) {
+    if (at) clock = at
+    if (by) actor = by
+    const categoryId = e.category_id ?? db.categories.find((c) => c.festival_id === fid && c.name === e.category)?.id
+    if (!db.categories.some((c) => c.id === categoryId && c.festival_id === fid)) fail(400, 'bad_request', 'Category does not belong to this festival')
+    return insert('expenses', 'expenses', {
+      id: uid(), festival_id: fid, category_id: categoryId, title: e.title, vendor: e.vendor ?? null, description: e.description ?? null,
+      amount_paise: e.amount ?? e.amount_paise, expense_date: e.date ?? e.expense_date ?? today(), status: 'pending', payment_mode: null,
+      payment_reference: null, reference: extra.reference ?? refFrom('EX'), submitted_by: actor, approved_by: null, approved_at: null,
+      paid_by: null, paid_at: null, rejection_reason: null, created_at: now(), updated_at: now(),
+    }).id as string
+  },
+  decide(id: string, decision: 'approved' | 'rejected', remarks: string | null, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const e = db.expenses.find((x) => x.id === id) ?? fail(404, 'not_found', 'Expense not found')
+    requirePerm(e.festival_id, 'expenses.approve')
+    if (e.status !== 'pending') fail(400, 'bad_request', `Only pending expenses can be decided (current: ${e.status})`)
+    if (decision === 'approved' && e.submitted_by === actor && !permsOf(actor, e.festival_id)?.includes('*'))
+      fail(403, 'permission_denied', 'You cannot approve an expense you submitted')
+    if (decision === 'rejected' && !remarks?.trim()) fail(422, 'validation_error', 'A reason is required to reject an expense')
+    insert('approvals', 'approvals', { id: uid(), expense_id: id, decision, remarks, decided_by: actor, created_at: now() })
+    patch('expenses', 'expenses', e, {
+      status: decision, approved_by: decision === 'approved' ? actor : null, approved_at: decision === 'approved' ? now() : null,
+      rejection_reason: decision === 'rejected' ? remarks : null,
+    })
+  },
+  payExpense(id: string, mode: string, ref: string | null, at?: string, by?: string) {
+    if (at) clock = at
+    if (by) actor = by
+    const e = db.expenses.find((x) => x.id === id) ?? fail(404, 'not_found', 'Expense not found')
+    requirePerm(e.festival_id, 'expenses.pay')
+    if (e.status !== 'approved') fail(400, 'bad_request', `Only approved expenses can be paid (current: ${e.status})`)
+    if (!MODES.includes(mode)) fail(422, 'validation_error', 'Invalid payment mode')
+    patch('expenses', 'expenses', e, { status: 'paid', payment_mode: mode, payment_reference: ref, paid_by: actor, paid_at: now() })
+    postLedger(e.festival_id, 'debit', e.amount_paise, 'expense', e.id, `EXP:${e.id}`, `${e.title}${e.vendor ? ' - ' + e.vendor : ''}`, mode)
+  },
+  reverse(txId: string, reason: string) {
+    const t = db.transactions.find((x) => x.id === txId) ?? fail(404, 'not_found', 'Transaction not found')
+    requirePerm(t.festival_id, 'transactions.reverse')
+    if (t.source_type === 'reversal') fail(400, 'bad_request', 'A reversal entry cannot itself be reversed')
+    if (db.transactions.some((x) => x.reversal_of === t.id)) fail(409, 'conflict', 'This transaction has already been reversed')
+    if (!reason?.trim()) fail(422, 'validation_error', 'A reason is required for a reversal')
+    const rev = postLedger(t.festival_id, t.direction === 'credit' ? 'debit' : 'credit', t.amount_paise, 'reversal', t.source_id,
+      `REV:${t.id}`, `Reversal: ${reason}`, t.payment_mode, t.id)
+    const table = ({ collection: 'collections', auction: 'auctions', expense: 'expenses' } as const)[t.source_type as 'collection']
+    if (table) {
+      const src = (db[table] as Row[]).find((x) => x.id === t.source_id)
+      if (src) patch(table, table, src, { status: 'reversed' })
+      const receipt = db.receipts.find((r) => r.source_id === t.source_id && !r.cancelled_at)
+      if (receipt) patch('receipts', 'receipts', receipt, { cancelled_at: now(), cancel_reason: reason })
+    }
+    return rev
+  },
+}
+
+function seed(): MockDB {
+  db = emptyDB()
+  actor = 'u-admin'
+  buildSeed(db, ops as any)
+  actor = null
+  clock = null
+  db.audit.sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach((a, i) => (a.id = i + 1))
+  db.auditSeq = db.audit.length
+  db.currentUserId = null // first visit starts at the login screen
+  return db
+}
+
+// ------------------------------------------------------------------ query helpers
+const userRef = (id: string | null) => {
+  const u = db.users.find((x) => x.id === id)
+  return u ? { id: u.id, full_name: u.full_name } : null
+}
+function paginate<T>(rows: T[], q: URLSearchParams, defaultSize = 20) {
+  const page = Math.max(1, Number(q.get('page') ?? 1))
+  const size = Math.min(100, Math.max(1, Number(q.get('page_size') ?? defaultSize)))
+  return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, page_size: size }
+}
+const like = (value: unknown, term: string) => String(value ?? '').toLowerCase().includes(term.toLowerCase())
+const byNewest = (a: Row, b: Row) => String(b.created_at).localeCompare(String(a.created_at))
+
+function inRange(date: string, q: URLSearchParams) {
+  const from = q.get('date_from')
+  const to = q.get('date_to')
+  return (!from || date >= from) && (!to || date <= to)
+}
+
+function balanceOf(fid: string) {
+  let credits = 0
+  let debits = 0
+  let count = 0
+  for (const t of db.transactions) {
+    if (t.festival_id !== fid) continue
+    count++
+    if (t.direction === 'credit') credits += t.amount_paise
+    else debits += t.amount_paise
+  }
+  return { credits_paise: credits, debits_paise: debits, balance_paise: credits - debits, entry_count: count }
+}
+
+/** Net amount per origin (opening/collection/auction/expense), reversals subtracted. */
+function netByOrigin(fid: string) {
+  const out: Record<string, number> = { opening: 0, collection: 0, auction: 0, expense: 0 }
+  const expenseNet: Record<string, number> = {}
+  for (const t of db.transactions) {
+    if (t.festival_id !== fid) continue
+    const origin = t.reversal_of ? db.transactions.find((o) => o.id === t.reversal_of)!.source_type : t.source_type
+    const sign = t.reversal_of ? -1 : 1
+    out[origin] = (out[origin] ?? 0) + sign * t.amount_paise
+    if (origin === 'expense') {
+      const cat = db.expenses.find((e) => e.id === t.source_id)?.category_id
+      if (cat) expenseNet[cat] = (expenseNet[cat] ?? 0) + sign * t.amount_paise
+    }
+  }
+  return { out, expenseNet }
+}
+
+const enrichCollection = (c: Row) => ({
+  ...c,
+  donor: (() => {
+    const d = db.donors.find((x) => x.id === c.donor_id)
+    return d ? { id: d.id, full_name: d.full_name, phone: d.phone, area: d.area } : null
+  })(),
+  collector: userRef(c.collected_by),
+  verifier: userRef(c.verified_by),
+})
+
+function auctionView(a: Row, full = false) {
+  const bids = db.bids.filter((b) => b.auction_id === a.id).sort((x, y) => y.amount_paise - x.amount_paise)
+  const win = bids.find((b) => b.id === a.winning_bid_id)
+  return {
+    ...a,
+    winning_bid: win ? { id: win.id, bidder_name: win.bidder_name, bidder_phone: win.bidder_phone, amount_paise: win.amount_paise, created_at: win.created_at } : null,
+    bid_count: bids.length,
+    highest_bid_paise: bids[0]?.amount_paise ?? null,
+    highest_bidder: bids[0]?.bidder_name ?? null,
+    ...(full ? { bids, receipt: db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id) ?? null } : {}),
+  }
+}
+
+function expenseView(e: Row, full = false) {
+  const c = db.categories.find((x) => x.id === e.category_id)
+  return {
+    ...e,
+    category: c ? { id: c.id, name: c.name, color: c.color } : null,
+    submitter: userRef(e.submitted_by),
+    approver: userRef(e.approved_by),
+    payer: userRef(e.paid_by),
+    ...(full
+      ? {
+          approvals: db.approvals.filter((a) => a.expense_id === e.id).map((a) => ({ ...a, decider: userRef(a.decided_by) })),
+          attachments: db.attachments.filter((f) => f.entity_type === 'expense' && f.entity_id === e.id),
+          transactions: db.transactions.filter((t) => t.source_id === e.id).sort((x, y) => x.created_at.localeCompare(y.created_at)),
+        }
+      : {}),
+  }
+}
+
+function txView(t: Row) {
+  const rev = db.transactions.find((x) => x.reversal_of === t.id)
+  return {
+    ...t,
+    creator: userRef(t.created_by),
+    reversed_by: rev ? { id: rev.id, reversal_of: rev.reversal_of, created_at: rev.created_at, description: rev.description } : null,
+  }
+}
+
+// ------------------------------------------------------------------ routing
+type Ctx = { fid: string; perms: string[]; userId: string; q: URLSearchParams; body: any; idem: string | null; params: string[] }
+type Handler = (ctx: Ctx) => unknown
+const routes: { method: string; pattern: RegExp; festival: boolean; perm?: string; handler: Handler }[] = []
+function route(method: string, path: string, handler: Handler, opts: { festival?: boolean; perm?: string } = {}) {
+  const pattern = new RegExp('^' + path.replace(/:[a-z_]+/g, '([^/]+)') + '$')
+  routes.push({ method, pattern, festival: opts.festival ?? true, perm: opts.perm, handler })
+}
+const need = (cond: unknown, message: string, status = 422) => {
+  if (!cond) fail(status, status === 422 ? 'validation_error' : 'bad_request', message)
+}
+const positiveInt = (v: unknown, label = 'Amount') =>
+  need(Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100_000_000_000, `${label} must be a positive whole number of paise`)
+
+// auth ---------------------------------------------------------------
+route('GET', '/auth/me', ({ userId }) => {
+  const user = db.users.find((u) => u.id === userId)
+  const memberships = db.members
+    .filter((m) => m.user_id === userId && m.is_active)
+    .map((m) => {
+      const role = db.roles.find((r) => r.code === m.role_code)!
+      return {
+        festival: db.festivals.find((f) => f.id === m.festival_id) as Row,
+        role_code: m.role_code,
+        role_name: role.name,
+        permissions: role.permissions.includes('*') ? ALL_PERMS : role.permissions,
+      }
+    })
+    .filter((m) => m.festival)
+    .sort((a, b) => Number(b.festival.is_active) - Number(a.festival.is_active) || b.festival.year - a.festival.year)
+  return { user, memberships, active_festival_id: memberships.find((m) => m.festival.is_active)?.festival.id ?? memberships[0]?.festival.id ?? null }
+}, { festival: false })
+
+route('PATCH', '/auth/profile', ({ userId, body }) => {
+  const u = db.users.find((x) => x.id === userId)!
+  if (body.full_name !== undefined) need(String(body.full_name).trim().length > 0, 'Name is required')
+  if (body.phone) need(/^[0-9+ -]{6,20}$/.test(body.phone), 'Invalid phone number')
+  patch('users', 'users', u, { ...(body.full_name !== undefined && { full_name: body.full_name.trim() }), ...(body.phone !== undefined && { phone: body.phone || null }) })
+  return u
+}, { festival: false })
+
+// dashboard ----------------------------------------------------------
+route('GET', '/dashboard', ({ fid }) => {
+  const { out } = netByOrigin(fid)
+  const cols = db.collections.filter((c) => c.festival_id === fid)
+  const exps = db.expenses.filter((e) => e.festival_id === fid)
+  const since = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
+  const daily = new Map<string, { date: string; credits_paise: number; debits_paise: number }>()
+  for (const t of db.transactions) {
+    if (t.festival_id !== fid || t.transaction_date < since) continue
+    const d = daily.get(t.transaction_date) ?? { date: t.transaction_date, credits_paise: 0, debits_paise: 0 }
+    if (t.direction === 'credit') d.credits_paise += t.amount_paise
+    else d.debits_paise += t.amount_paise
+    daily.set(t.transaction_date, d)
+  }
+  return {
+    totals: {
+      ...balanceOf(fid),
+      collections_paise: out.collection,
+      auctions_paise: out.auction,
+      pending_collections_paise: cols.filter((c) => c.status === 'pending').reduce((s, c) => s + c.amount_paise, 0),
+      pending_collections_count: cols.filter((c) => c.status === 'pending').length,
+      pending_expenses_paise: exps.filter((e) => ['pending', 'approved'].includes(e.status)).reduce((s, e) => s + e.amount_paise, 0),
+      pending_expenses_count: exps.filter((e) => ['pending', 'approved'].includes(e.status)).length,
+      donor_count: db.donors.filter((d) => d.festival_id === fid).length,
+      open_auctions: db.auctions.filter((a) => a.festival_id === fid && a.status === 'open').length,
+    },
+    daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    expense_by_category: db.categories
+      .filter((c) => c.festival_id === fid)
+      .map((c) => ({
+        category_id: c.id, name: c.name, color: c.color, budget_paise: c.budget_paise,
+        amount_paise: exps.filter((e) => e.category_id === c.id && e.status === 'paid').reduce((s, e) => s + e.amount_paise, 0),
+      }))
+      .sort((a, b) => b.amount_paise - a.amount_paise),
+    recent_transactions: db.transactions.filter((t) => t.festival_id === fid).sort(byNewest).slice(0, 8),
+  }
+})
+
+// donors -------------------------------------------------------------
+route('GET', '/donors', ({ fid, q }) => {
+  const term = q.get('search')?.trim()
+  const area = q.get('area')
+  const rows = db.donors
+    .filter((d) => d.festival_id === fid && (!term || like(d.full_name, term) || like(d.phone, term) || like(d.area, term)) && (!area || d.area === area))
+    .sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .map((d) => {
+      const mine = db.collections.filter((c) => c.donor_id === d.id && c.status === 'received')
+      return { ...d, total_paise: mine.reduce((s, c) => s + c.amount_paise, 0), collection_count: mine.length }
+    })
+  return paginate(rows, q)
+})
+route('POST', '/donors', ({ fid, body }) => {
+  need(can(fid, 'donors.manage') || can(fid, 'collections.create'), 'You cannot add donors', 403)
+  need(body.full_name?.trim(), 'Donor name is required')
+  if (body.phone) need(/^[0-9+ -]{6,20}$/.test(body.phone), 'Invalid phone number')
+  const id = ops.addDonor(fid, { ...body, full_name: body.full_name.trim() })
+  return db.donors.find((d) => d.id === id)
+})
+route('GET', '/donors/:id', ({ fid, params }) => {
+  const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
+  const cols = db.collections.filter((c) => c.donor_id === d.id).sort((a, b) => b.collected_on.localeCompare(a.collected_on))
+  return { ...d, collections: cols, total_paise: cols.filter((c) => c.status === 'received').reduce((s, c) => s + c.amount_paise, 0) }
+})
+route('PATCH', '/donors/:id', ({ fid, params, body }) => {
+  const d = db.donors.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Donor not found')
+  if (body.phone && db.donors.some((x) => x.id !== d.id && x.festival_id === fid && x.phone === body.phone)) fail(409, 'conflict', 'A donor with this phone number already exists.')
+  return patch('donors', 'donors', d, body)
+}, { perm: 'donors.manage' })
+
+// collections --------------------------------------------------------
+function collectionDetail(id: string, fid: string) {
+  const c = db.collections.find((x) => x.id === id && x.festival_id === fid) ?? fail(404, 'not_found', 'Collection not found')
+  return {
+    ...enrichCollection(c),
+    receipt: db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id) ?? null,
+    transactions: db.transactions.filter((t) => t.source_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    attachments: db.attachments.filter((f) => f.entity_type === 'collection' && f.entity_id === id),
+  }
+}
+route('GET', '/collections', ({ fid, q }) => {
+  const term = q.get('search')?.trim()
+  const rows = db.collections
+    .filter((c) => c.festival_id === fid)
+    .filter((c) => !q.get('status') || c.status === q.get('status'))
+    .filter((c) => !q.get('payment_mode') || c.payment_mode === q.get('payment_mode'))
+    .filter((c) => !q.get('donor_id') || c.donor_id === q.get('donor_id'))
+    .filter((c) => inRange(c.collected_on, q))
+    .map((c) => enrichCollection(c) as Row)
+    .filter((c) => !term || like(c.donor?.full_name, term) || like(c.reference, term))
+    .sort(byNewest)
+  return paginate(rows, q)
+})
+route('POST', '/collections', ({ fid, body, idem }) => {
+  const reference = refFrom('CH', idem)
+  const existing = db.collections.find((c) => c.reference === reference)
+  if (idem && existing) return collectionDetail(existing.id, fid)
+  positiveInt(body.amount_paise)
+  need(MODES.includes(body.payment_mode), 'Invalid payment mode')
+  let donorId = body.donor_id
+  if (donorId) need(db.donors.some((d) => d.id === donorId && d.festival_id === fid), 'Donor does not belong to this festival')
+  else if (body.new_donor?.full_name?.trim()) donorId = ops.addDonor(fid, { ...body.new_donor, full_name: body.new_donor.full_name.trim() })
+  else fail(422, 'validation_error', 'Choose an existing donor or enter new donor details.')
+  const id = ops.addCollection(fid, donorId, body.amount_paise, body.payment_mode, undefined, undefined, {
+    reference, payment_reference: body.payment_reference || null, collected_on: body.collected_on || today(), notes: body.notes || null,
+  })
+  if (body.verify_now && can(fid, 'collections.verify')) ops.verify(id)
+  return collectionDetail(id, fid)
+}, { perm: 'collections.create' })
+route('GET', '/collections/receipts', ({ fid, q }) => {
+  const term = q.get('search')?.trim()
+  return paginate(db.receipts.filter((r) => r.festival_id === fid && (!term || like(r.donor_name, term) || like(r.receipt_no, term))).sort((a, b) => b.issued_at.localeCompare(a.issued_at)), q)
+})
+route('GET', '/collections/receipts/:id', ({ fid, params }) => {
+  const r = db.receipts.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Receipt not found')
+  const f = db.festivals.find((x) => x.id === fid)!
+  return { ...r, festival: { name: f.name, year: f.year, location: f.location } }
+})
+route('GET', '/collections/:id', ({ fid, params }) => collectionDetail(params[0], fid))
+route('POST', '/collections/:id/verify', ({ fid, params }) => {
+  ops.verify(params[0])
+  return collectionDetail(params[0], fid)
+}, { perm: 'collections.verify' })
+route('POST', '/collections/:id/reject', ({ fid, params, body }) => {
+  need((body.reason ?? '').trim().length >= 3, 'Please give a reason (at least 3 characters)')
+  ops.reject(params[0], body.reason)
+  return collectionDetail(params[0], fid)
+}, { perm: 'collections.verify' })
+
+// auctions -----------------------------------------------------------
+route('GET', '/auctions', ({ fid, q }) =>
+  paginate(db.auctions.filter((a) => a.festival_id === fid && (!q.get('status') || a.status === q.get('status')))
+    .sort((a, b) => b.auction_date.localeCompare(a.auction_date) || byNewest(a, b)).map((a) => auctionView(a)), q))
+route('POST', '/auctions', ({ fid, body, idem }) => {
+  const reference = refFrom('AU', idem)
+  const existing = db.auctions.find((a) => a.reference === reference)
+  if (idem && existing) return auctionView(existing, true)
+  need((body.item_name ?? '').trim().length >= 2, 'Item name is required')
+  need(Number.isInteger(body.base_price_paise ?? 0) && (body.base_price_paise ?? 0) >= 0, 'Invalid base price')
+  const id = ops.addAuction(fid, { ...body, item_name: body.item_name.trim() }, undefined, { reference })
+  return auctionView(db.auctions.find((a) => a.id === id)!, true)
+}, { perm: 'auctions.manage' })
+route('GET', '/auctions/winners', ({ fid }) =>
+  db.auctions.filter((a) => a.festival_id === fid && ['closed', 'paid'].includes(a.status)).sort((a, b) => b.auction_date.localeCompare(a.auction_date)).map((a) => auctionView(a)))
+const findAuction = (id: string, fid: string) => db.auctions.find((a) => a.id === id && a.festival_id === fid) ?? fail(404, 'not_found', 'Auction not found')
+route('GET', '/auctions/:id', ({ fid, params }) => auctionView(findAuction(params[0], fid), true))
+route('POST', '/auctions/:id/bids', ({ fid, params, body, idem }) => {
+  const a = findAuction(params[0], fid)
+  const reference = refFrom('BID', idem)
+  if (!(idem && db.bids.some((b) => b.reference === reference))) {
+    need((body.bidder_name ?? '').trim(), 'Bidder name is required')
+    positiveInt(body.amount_paise, 'Bid')
+    ops.bid(a.id, body.bidder_name.trim(), body.amount_paise, undefined, undefined, { reference, bidder_phone: body.bidder_phone || null, donor_id: body.donor_id || null })
+  }
+  return auctionView(a, true)
+}, { perm: 'auctions.bid' })
+route('POST', '/auctions/:id/close', ({ fid, params }) => {
+  ops.closeAuction(findAuction(params[0], fid).id)
+  return auctionView(findAuction(params[0], fid), true)
+}, { perm: 'auctions.manage' })
+route('POST', '/auctions/:id/cancel', ({ fid, params }) => {
+  ops.cancelAuction(findAuction(params[0], fid).id)
+  return auctionView(findAuction(params[0], fid), true)
+}, { perm: 'auctions.manage' })
+route('POST', '/auctions/:id/payment', ({ fid, params, body }) => {
+  need(MODES.includes(body.payment_mode), 'Invalid payment mode')
+  ops.payAuction(findAuction(params[0], fid).id, body.payment_mode, undefined, undefined, body.payment_reference || null)
+  return auctionView(findAuction(params[0], fid), true)
+}, { perm: 'collections.verify' })
+
+// expenses -----------------------------------------------------------
+route('GET', '/expenses', ({ fid, q }) => {
+  const term = q.get('search')?.trim()
+  return paginate(db.expenses
+    .filter((e) => e.festival_id === fid && (!q.get('status') || e.status === q.get('status')) && (!q.get('category_id') || e.category_id === q.get('category_id')))
+    .filter((e) => !term || like(e.title, term) || like(e.vendor, term) || like(e.reference, term))
+    .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || byNewest(a, b))
+    .map((e) => expenseView(e)), q)
+})
+route('POST', '/expenses', ({ fid, body, idem }) => {
+  const reference = refFrom('EX', idem)
+  const existing = db.expenses.find((e) => e.reference === reference)
+  if (idem && existing) return expenseView(existing, true)
+  need((body.title ?? '').trim().length >= 2, 'Title is required')
+  positiveInt(body.amount_paise)
+  const id = ops.addExpense(fid, { ...body, title: body.title.trim(), vendor: body.vendor?.trim() || null }, undefined, undefined, { reference })
+  return expenseView(db.expenses.find((e) => e.id === id)!, true)
+}, { perm: 'expenses.create' })
+route('GET', '/expenses/categories', ({ fid }) =>
+  db.categories.filter((c) => c.festival_id === fid).sort((a, b) => a.name.localeCompare(b.name)).map((c) => {
+    const mine = db.expenses.filter((e) => e.category_id === c.id && ['pending', 'approved', 'paid'].includes(e.status))
+    return {
+      ...c,
+      paid_paise: mine.filter((e) => e.status === 'paid').reduce((s, e) => s + e.amount_paise, 0),
+      committed_paise: mine.filter((e) => e.status !== 'paid').reduce((s, e) => s + e.amount_paise, 0),
+      expense_count: mine.length,
+    }
+  }))
+const canManageCategories = (fid: string) => need(can(fid, 'settings.manage') || can(fid, 'expenses.approve'), 'Only admins or treasurers can manage categories.', 403)
+route('POST', '/expenses/categories', ({ fid, body }) => {
+  canManageCategories(fid)
+  need((body.name ?? '').trim().length >= 2, 'Category name is required')
+  need(/^#[0-9a-fA-F]{6}$/.test(body.color ?? '#f97316'), 'Invalid color')
+  if (db.categories.some((c) => c.festival_id === fid && c.name.toLowerCase() === body.name.trim().toLowerCase())) fail(409, 'conflict', 'A category with this name already exists.')
+  return insert('categories', 'expense_categories', { id: uid(), festival_id: fid, name: body.name.trim(), color: body.color ?? '#f97316', budget_paise: body.budget_paise ?? null, created_at: now() })
+})
+route('PATCH', '/expenses/categories/:id', ({ fid, params, body }) => {
+  canManageCategories(fid)
+  const c = db.categories.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Category not found')
+  return patch('categories', 'expense_categories', c, body)
+})
+const findExpense = (id: string, fid: string) => db.expenses.find((e) => e.id === id && e.festival_id === fid) ?? fail(404, 'not_found', 'Expense not found')
+route('GET', '/expenses/:id', ({ fid, params }) => expenseView(findExpense(params[0], fid), true))
+route('POST', '/expenses/:id/decision', ({ fid, params, body }) => {
+  need(['approved', 'rejected'].includes(body.decision), 'Decision must be approved or rejected')
+  ops.decide(findExpense(params[0], fid).id, body.decision, body.remarks ?? null)
+  return expenseView(findExpense(params[0], fid), true)
+}, { perm: 'expenses.approve' })
+route('POST', '/expenses/:id/pay', ({ fid, params, body }) => {
+  need(MODES.includes(body.payment_mode), 'Invalid payment mode')
+  ops.payExpense(findExpense(params[0], fid).id, body.payment_mode, body.payment_reference || null)
+  return expenseView(findExpense(params[0], fid), true)
+}, { perm: 'expenses.pay' })
+
+// transactions -------------------------------------------------------
+route('GET', '/transactions', ({ fid, q }) => {
+  const term = q.get('search')?.trim()
+  return paginate(db.transactions
+    .filter((t) => t.festival_id === fid && (!q.get('direction') || t.direction === q.get('direction')) && (!q.get('source_type') || t.source_type === q.get('source_type')))
+    .filter((t) => inRange(t.transaction_date, q) && (!term || like(t.description, term) || like(t.reference, term)))
+    .sort(byNewest).map(txView), q, 25)
+})
+route('GET', '/transactions/balance', ({ fid }) => balanceOf(fid))
+route('GET', '/transactions/:id', ({ fid, params }) => {
+  const t = db.transactions.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Transaction not found')
+  const original = t.reversal_of ? db.transactions.find((x) => x.id === t.reversal_of) : null
+  const kind = (t.source_type === 'reversal' ? original?.source_type : t.source_type) as string
+  const table = ({ collection: 'collections', auction: 'auctions', expense: 'expenses' } as Record<string, keyof MockDB>)[kind]
+  const source = table ? (db[table] as Row[]).find((x) => x.id === t.source_id) ?? null : null
+  return { ...txView(t), original, source, source_kind: table ? kind : undefined }
+})
+route('POST', '/transactions/:id/reverse', ({ fid, params, body }) => {
+  need((body.reason ?? '').trim().length >= 3, 'Please give a reason (at least 3 characters)')
+  const t = db.transactions.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Transaction not found')
+  return ops.reverse(t.id, body.reason.trim())
+}, { perm: 'transactions.reverse' })
+
+// reports ------------------------------------------------------------
+function collectionReport(fid: string, q: URLSearchParams) {
+  const cols = db.collections.filter((c) => c.festival_id === fid && inRange(c.collected_on, q))
+  const received = cols.filter((c) => c.status === 'received')
+  const group = <K extends string>(rows: Row[], key: (r: Row) => K) => {
+    const m = new Map<K, { count: number; amount_paise: number }>()
+    for (const r of rows) {
+      const k = key(r)
+      const g = m.get(k) ?? { count: 0, amount_paise: 0 }
+      g.count++
+      g.amount_paise += r.amount_paise
+      m.set(k, g)
+    }
+    return m
+  }
+  const donorName = (id: string) => db.donors.find((d) => d.id === id)
+  return {
+    by_status: [...group(cols, (c) => c.status)].map(([status, g]) => ({ status, ...g })),
+    by_mode: [...group(received, (c) => c.payment_mode)].map(([payment_mode, g]) => ({ payment_mode, ...g })),
+    by_area: [...group(received, (c) => donorName(c.donor_id)?.area ?? 'Unspecified')].map(([area, g]) => ({ area, ...g })).sort((a, b) => b.amount_paise - a.amount_paise),
+    top_donors: [...group(received, (c) => c.donor_id)].map(([donor_id, g]) => ({ donor_id, full_name: donorName(donor_id)?.full_name ?? '?', area: donorName(donor_id)?.area ?? null, ...g }))
+      .sort((a, b) => b.amount_paise - a.amount_paise).slice(0, 10),
+    auctions: db.auctions.filter((a) => a.festival_id === fid && inRange(a.auction_date, q)).map((a) => {
+      const w = db.bids.find((b) => b.id === a.winning_bid_id)
+      return { auction_id: a.id, item_name: a.item_name, status: a.status, winner: w?.bidder_name ?? null, amount_paise: w?.amount_paise ?? null }
+    }),
+  }
+}
+function expenseReport(fid: string, q: URLSearchParams) {
+  const exps = db.expenses.filter((e) => e.festival_id === fid && inRange(e.expense_date, q))
+  const statusMap = new Map<string, { count: number; amount_paise: number }>()
+  const vendorMap = new Map<string, { count: number; amount_paise: number }>()
+  for (const e of exps) {
+    const s = statusMap.get(e.status) ?? { count: 0, amount_paise: 0 }
+    s.count++
+    s.amount_paise += e.amount_paise
+    statusMap.set(e.status, s)
+    if (e.status === 'paid') {
+      const v = vendorMap.get(e.vendor ?? 'Unspecified') ?? { count: 0, amount_paise: 0 }
+      v.count++
+      v.amount_paise += e.amount_paise
+      vendorMap.set(e.vendor ?? 'Unspecified', v)
+    }
+  }
+  return {
+    by_category: db.categories.filter((c) => c.festival_id === fid).map((c) => {
+      const mine = exps.filter((e) => e.category_id === c.id)
+      return {
+        category_id: c.id, name: c.name, color: c.color, budget_paise: c.budget_paise,
+        paid_paise: mine.filter((e) => e.status === 'paid').reduce((s, e) => s + e.amount_paise, 0),
+        committed_paise: mine.filter((e) => ['pending', 'approved'].includes(e.status)).reduce((s, e) => s + e.amount_paise, 0),
+        count: mine.filter((e) => ['pending', 'approved', 'paid'].includes(e.status)).length,
+      }
+    }).sort((a, b) => b.paid_paise - a.paid_paise),
+    by_status: [...statusMap].map(([status, g]) => ({ status, ...g })),
+    top_vendors: [...vendorMap].map(([vendor, g]) => ({ vendor, ...g })).sort((a, b) => b.amount_paise - a.amount_paise).slice(0, 10),
+  }
+}
+function balanceSheet(fid: string) {
+  const { out, expenseNet } = netByOrigin(fid)
+  return {
+    opening_paise: out.opening, collections_paise: out.collection, auctions_paise: out.auction, expenses_paise: out.expense,
+    ...balanceOf(fid),
+    expense_lines: Object.entries(expenseNet).filter(([, v]) => v !== 0).map(([cid, amount_paise]) => {
+      const c = db.categories.find((x) => x.id === cid)!
+      return { category: c.name, color: c.color, amount_paise }
+    }).sort((a, b) => b.amount_paise - a.amount_paise),
+  }
+}
+route('GET', '/reports/collections', ({ fid, q }) => collectionReport(fid, q))
+route('GET', '/reports/expenses', ({ fid, q }) => expenseReport(fid, q))
+route('GET', '/reports/balance-sheet', ({ fid }) => balanceSheet(fid))
+route('GET', '/reports/summary', ({ fid, q }) => ({ balance_sheet: balanceSheet(fid), collections: collectionReport(fid, q), expenses: expenseReport(fid, q) }))
+
+// members ------------------------------------------------------------
+const memberView = (m: Row) => {
+  const u = db.users.find((x) => x.id === m.user_id)
+  const r = db.roles.find((x) => x.code === m.role_code)
+  return { ...m, user: u ?? null, role: r ? { code: r.code, name: r.name } : null }
+}
+route('GET', '/members', ({ fid }) => db.members.filter((m) => m.festival_id === fid).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(memberView))
+route('POST', '/members', ({ fid, body }) => {
+  const email = String(body.email ?? '').trim().toLowerCase()
+  need(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Enter a valid email address')
+  need((body.full_name ?? '').trim(), 'Name is required')
+  need(['admin', 'treasurer', 'member'].includes(body.role_code), 'Invalid role')
+  let u = db.users.find((x) => x.email === email)
+  if (!u) u = insert('users', 'users', { id: uid(), email, full_name: body.full_name.trim(), phone: null, avatar_url: null, created_at: now() })
+  if (db.members.some((m) => m.festival_id === fid && m.user_id === u!.id)) fail(409, 'conflict', 'This person is already a committee member.')
+  return memberView(insert('members', 'festival_members', { id: uid(), festival_id: fid, user_id: u.id, role_code: body.role_code, is_active: true, created_at: now() }))
+}, { perm: 'members.manage' })
+route('GET', '/members/roles', () => ({ roles: db.roles, permissions: ALL_PERMS }), { festival: false })
+route('PATCH', '/members/roles/:code', ({ params, body }) => {
+  need(['treasurer', 'member'].includes(params[0]), 'Only treasurer and member roles can be edited')
+  need(Array.isArray(body.permissions) && body.permissions.every((p: string) => ALL_PERMS.includes(p)), 'Unknown permissions')
+  const r = db.roles.find((x) => x.code === params[0])!
+  return patch('roles', 'roles', r, { permissions: [...new Set<string>(body.permissions)].sort() })
+}, { perm: 'settings.manage' })
+route('PATCH', '/members/:id', ({ fid, params, body, userId }) => {
+  const m = db.members.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Member not found')
+  if (m.user_id === userId) fail(403, 'permission_denied', 'You cannot change your own role or status.')
+  if (body.role_code) need(['admin', 'treasurer', 'member'].includes(body.role_code), 'Invalid role')
+  patch('members', 'festival_members', m, { ...(body.role_code && { role_code: body.role_code }), ...(typeof body.is_active === 'boolean' && { is_active: body.is_active }) })
+  return memberView(m)
+}, { perm: 'members.manage' })
+
+// uploads ------------------------------------------------------------
+route('POST', '/uploads', ({ fid, body }) => {
+  const { file_name, mime_type, size_bytes, data_url, entity_type, entity_id } = body
+  need(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'].includes(mime_type), 'Only JPG, PNG, WEBP, HEIC images or PDF files are allowed.')
+  need(size_bytes > 0 && size_bytes <= 10 * 1024 * 1024, 'File is too large (max 10 MB).')
+  return insert('attachments', 'file_attachments', {
+    id: uid(), festival_id: fid, entity_type, entity_id, drive_file_id: `demo-${uid()}`, file_name, mime_type, size_bytes,
+    web_view_link: data_url ?? null, thumbnail_link: mime_type.startsWith('image/') ? data_url ?? null : null, uploaded_by: actor, created_at: now(),
+  })
+})
+
+// settings -----------------------------------------------------------
+route('GET', '/settings/festivals', ({ userId }) =>
+  db.festivals.filter((f) => db.members.some((m) => m.festival_id === f.id && m.user_id === userId && m.is_active)).sort((a, b) => b.year - a.year), { festival: false })
+route('POST', '/settings/festivals', ({ body }) => {
+  need((body.name ?? '').trim().length >= 2, 'Festival name is required')
+  need(body.start_date && body.end_date && body.end_date >= body.start_date, 'End date must be on or after the start date')
+  const id = ops.createFestival({ ...body, opening_balance_paise: body.opening_balance_paise ?? 0 })
+  return db.festivals.find((f) => f.id === id)
+}, { festival: false })
+route('PATCH', '/settings/festival', ({ fid, body }) => {
+  const f = db.festivals.find((x) => x.id === fid)!
+  const next = { ...f, ...body }
+  need(next.end_date >= next.start_date, 'End date must be on or after the start date')
+  return patch('festivals', 'festivals', f, body)
+}, { perm: 'settings.manage' })
+route('POST', '/settings/festival/activate', ({ fid }) => {
+  db.festivals.forEach((f) => f.id !== fid && f.is_active && patch('festivals', 'festivals', f, { is_active: false }))
+  return patch('festivals', 'festivals', db.festivals.find((x) => x.id === fid)!, { is_active: true })
+}, { perm: 'settings.manage' })
+route('GET', '/audit-logs', ({ fid, q }) => {
+  const rows = db.audit
+    .filter((a) => a.festival_id === fid && (!q.get('table_name') || a.table_name === q.get('table_name')) && (!q.get('action') || a.action === q.get('action')) && (!q.get('record_id') || a.record_id === q.get('record_id')))
+    .slice()
+    .reverse()
+    .map((a) => ({ ...a, actor: a.actor_id ? (() => { const u = db.users.find((x) => x.id === a.actor_id); return u ? { id: u.id, full_name: u.full_name, email: u.email } : null })() : null }))
+  return paginate(rows, q, 30)
+}, { perm: 'audit.view' })
+
+// ------------------------------------------------------------------ axios adapter
+function handle(method: string, url: string, headers: Record<string, string>, body: any) {
+  const [path, query = ''] = url.replace(/^.*\/api\/v1/, '').split('?')
+  const q = new URLSearchParams(query)
+  const userId = db.currentUserId ?? fail(401, 'unauthenticated', 'Your session has ended. Please sign in again.')
+  for (const r of routes) {
+    if (r.method !== method) continue
+    const m = path.match(r.pattern)
+    if (!m) continue
+    let fid = ''
+    let perms: string[] = []
+    if (r.festival) {
+      fid = headers['x-festival-id'] ?? q.get('festival_id') ?? fail(400, 'festival_required', 'Select a festival first.')
+      perms = permsOf(userId, fid) ?? fail(403, 'permission_denied', 'You are not a member of this festival.')
+      if (r.perm && !(perms.includes('*') || perms.includes(r.perm))) {
+        const role = db.members.find((x) => x.festival_id === fid && x.user_id === userId)?.role_code
+        fail(403, 'permission_denied', `Your role (${role}) cannot perform: ${r.perm}`)
+      }
+    }
+    actor = userId
+    clock = null
+    // Work on a copy so a failed operation leaves no partial changes (like a DB transaction).
+    const snapshot = JSON.stringify(db)
+    try {
+      const result = r.handler({ fid, perms, userId, q, body, idem: headers['idempotency-key'] ?? null, params: m.slice(1) })
+      if (method !== 'GET') save()
+      return structuredClone(result)
+    } catch (e) {
+      db = JSON.parse(snapshot)
+      throw e
+    } finally {
+      actor = null
+    }
+  }
+  return fail(404, 'not_found', `No route for ${method} ${path}`)
+}
+
+async function readBody(data: unknown): Promise<any> {
+  if (data instanceof FormData) {
+    const file = data.get('file') as File | null
+    const out: Row = { entity_type: data.get('entity_type'), entity_id: data.get('entity_id') }
+    if (file) {
+      out.file_name = file.name
+      out.mime_type = file.type
+      out.size_bytes = file.size
+      if (file.size <= 1_500_000) {
+        out.data_url = await new Promise<string>((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.readAsDataURL(file)
+        })
+      }
+    }
+    return out
+  }
+  if (typeof data === 'string') {
+    try {
+      return JSON.parse(data)
+    } catch {
+      return {}
+    }
+  }
+  return data ?? {}
+}
+
+export async function mockAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
+  const method = (config.method ?? 'get').toUpperCase()
+  const params = config.params ? new URLSearchParams(Object.entries(config.params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString() : ''
+  const url = `${config.url ?? ''}${params ? (config.url?.includes('?') ? '&' : '?') + params : ''}`
+  const headers: Record<string, string> = {}
+  const raw = AxiosHeaders.from(config.headers as any).toJSON() as Record<string, unknown>
+  for (const [k, v] of Object.entries(raw)) headers[k.toLowerCase()] = String(v)
+  const body = await readBody(config.data)
+
+  // Simulated network latency so loading states and animations are visible
+  await new Promise((r) => setTimeout(r, method === 'GET' ? 180 + Math.random() * 220 : 350 + Math.random() * 300))
+
+  try {
+    const data = handle(method, url, headers, body)
+    return { data, status: method === 'POST' ? 201 : 200, statusText: 'OK', headers: {}, config, request: {} }
+  } catch (e) {
+    const err = e instanceof ApiFail ? e : new ApiFail(500, 'internal_error', (e as Error).message)
+    const response: AxiosResponse = {
+      data: { error: { code: err.code, message: err.message } }, status: err.status, statusText: err.code, headers: {}, config, request: {},
+    }
+    throw new AxiosError(err.message, String(err.status), config, {}, response)
+  }
+}
+
+// Only demo mode touches localStorage; with a real backend this module stays inert.
+db = DEMO_MODE ? load() : emptyDB()

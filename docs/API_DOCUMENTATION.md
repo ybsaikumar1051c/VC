@@ -1,0 +1,124 @@
+# API documentation
+
+Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENVIRONMENT` is not `production`.
+
+## Conventions
+
+| Header | Required | Purpose |
+|---|---|---|
+| `Authorization: Bearer <supabase access token>` | yes | The user's Supabase session JWT. It is forwarded to PostgREST, so RLS applies to every query. |
+| `X-Festival-Id: <uuid>` | festival-scoped routes | The festival being worked on (or the `festival_id` query parameter). |
+| `Idempotency-Key: <string>` | recommended on POST creates | The same key returns the same record instead of creating a duplicate. |
+
+- **Amounts** are integers in paise (`amount_paise: 50100` = ₹501).
+- **Dates** use `YYYY-MM-DD`. Timestamps are ISO-8601 UTC.
+- **Lists** return `{ "items": [...], "total": 120, "page": 1, "page_size": 20 }`.
+- **Errors** return `{ "error": { "code": "permission_denied", "message": "…", "details": … } }`.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 / 422 | `bad_request` / `validation_error` | Invalid input or a business rule (for example, a bid that's too low) |
+| 401 | `unauthenticated` | Missing or expired token |
+| 403 | `permission_denied` | Role lacks the permission, or not a member of the festival |
+| 404 | `not_found` | Not found, or hidden by RLS |
+| 409 | `conflict` | Duplicate (reference, phone, membership) or invalid state change |
+| 503 | `not_configured` | Server missing Supabase or Drive settings |
+
+## Endpoints
+
+### Auth & profile
+| Method | Path | Body / query | Notes |
+|---|---|---|---|
+| GET | `/auth/me` | | User, memberships with permissions, active festival |
+| PATCH | `/auth/profile` | `{ full_name?, phone? }` | |
+
+### Dashboard
+| GET | `/dashboard` | | Balance, totals, pending counts, 30-day series, category spend, recent entries |
+|---|---|---|---|
+
+### Donors (`donors.manage` to write)
+| Method | Path | Body / query |
+|---|---|---|
+| GET | `/donors` | `search, area, page, page_size` |
+| POST | `/donors` | `{ full_name, phone?, email?, address?, area?, notes? }` |
+| GET | `/donors/{id}` | Includes collection history |
+| PATCH | `/donors/{id}` | Any donor field |
+
+### Collections (Chandha)
+| Method | Path | Body / query | Permission |
+|---|---|---|---|
+| GET | `/collections` | `status, payment_mode, donor_id, search, date_from, date_to, page, page_size` | member |
+| POST | `/collections` | `{ donor_id \| new_donor, amount_paise, payment_mode, payment_reference?, collected_on?, notes?, verify_now? }` | `collections.create` (`verify_now` also needs `collections.verify`) |
+| GET | `/collections/{id}` | | member |
+| POST | `/collections/{id}/verify` | | `collections.verify`: credit + receipt |
+| POST | `/collections/{id}/reject` | `{ reason }` | `collections.verify` |
+| GET | `/collections/receipts` | `search, page, page_size` | member |
+| GET | `/collections/receipts/{id}` | | member |
+
+### Auctions
+| Method | Path | Body | Permission |
+|---|---|---|---|
+| GET | `/auctions` | `status, page, page_size` | member |
+| POST | `/auctions` | `{ item_name, description?, base_price_paise, auction_date? }` | `auctions.manage` |
+| GET | `/auctions/winners` | | member |
+| GET | `/auctions/{id}` | Includes bids | member |
+| POST | `/auctions/{id}/bids` | `{ bidder_name, bidder_phone?, donor_id?, amount_paise }` | `auctions.bid` |
+| POST | `/auctions/{id}/close` | | `auctions.manage` |
+| POST | `/auctions/{id}/cancel` | | `auctions.manage` |
+| POST | `/auctions/{id}/payment` | `{ payment_mode, payment_reference? }` | `collections.verify`: credit + receipt |
+
+### Expenses
+| Method | Path | Body / query | Permission |
+|---|---|---|---|
+| GET | `/expenses` | `status, category_id, search, page, page_size` | member |
+| POST | `/expenses` | `{ category_id, title, vendor?, description?, amount_paise, expense_date? }` | `expenses.create` |
+| GET | `/expenses/{id}` | Includes approvals and attachments | member |
+| POST | `/expenses/{id}/decision` | `{ decision: "approved" \| "rejected", remarks? }` | `expenses.approve` (remarks required to reject) |
+| POST | `/expenses/{id}/pay` | `{ payment_mode, payment_reference? }` | `expenses.pay`: debit |
+| GET | `/expenses/categories` | | member |
+| POST | `/expenses/categories` | `{ name, color, budget_paise? }` | `settings.manage` or `expenses.approve` |
+| PATCH | `/expenses/categories/{id}` | Any category field | same |
+
+### Uploads
+| POST | `/uploads` | multipart: `file`, `entity_type` (expense/collection/auction/festival), `entity_id` | JPG, PNG, WEBP, HEIC or PDF, ≤ 10 MB. Stored in Google Drive and recorded in `file_attachments`. |
+|---|---|---|---|
+
+### Ledger
+| Method | Path | Body / query | Permission |
+|---|---|---|---|
+| GET | `/transactions` | `direction, source_type, search, date_from, date_to, page, page_size` | member |
+| GET | `/transactions/balance` | | member: `{ credits_paise, debits_paise, balance_paise, entry_count }` |
+| GET | `/transactions/{id}` | Includes source and reversal links | member |
+| POST | `/transactions/{id}/reverse` | `{ reason }` | `transactions.reverse` |
+
+### Reports
+| GET | `/reports/summary` · `/reports/collections` · `/reports/expenses` · `/reports/balance-sheet` | `date_from, date_to` (not on balance sheet) | JSON computed in the database from the ledger |
+|---|---|---|---|
+
+### Committee & settings
+| Method | Path | Body | Permission |
+|---|---|---|---|
+| GET | `/members` | | member |
+| POST | `/members` | `{ email, full_name, role_code }` | `members.manage`: invites by email if new |
+| PATCH | `/members/{id}` | `{ role_code?, is_active? }` | `members.manage` (not yourself) |
+| GET | `/members/roles` | | member |
+| PATCH | `/members/roles/{code}` | `{ permissions: [...] }` | `settings.manage` (treasurer/member only) |
+| GET | `/settings/festivals` | | signed in |
+| POST | `/settings/festivals` | `{ name, year, location?, festival_date?, start_date, end_date, opening_balance_paise?, make_active? }` | first user, then admin |
+| PATCH | `/settings/festival` | Festival fields | `settings.manage` |
+| POST | `/settings/festival/activate` | | `settings.manage` |
+| GET | `/audit-logs` | `table_name, action, record_id, page, page_size` | `audit.view` |
+
+### Health
+`GET /health` returns `{ "status": "ok" }` (no auth).
+
+## Example
+
+```bash
+curl -X POST "$API/api/v1/collections" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Festival-Id: $FESTIVAL" \
+  -H "Idempotency-Key: 6f1c2f7e-2a4b-4b0e-9b61-4f3f0e5b8a10" \
+  -H "Content-Type: application/json" \
+  -d '{"donor_id":"…","amount_paise":110100,"payment_mode":"upi","payment_reference":"UPI123"}'
+```
