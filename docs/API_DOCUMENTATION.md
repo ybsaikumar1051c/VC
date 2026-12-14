@@ -77,6 +77,9 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | GET | `/expenses/{id}` | Includes approvals and attachments | member |
 | POST | `/expenses/{id}/decision` | `{ decision: "approved" \| "rejected", remarks? }` | `expenses.approve` (remarks required to reject) |
 | POST | `/expenses/{id}/pay` | `{ payment_mode, payment_reference? }` | `expenses.pay`: debit |
+| PATCH | `/expenses/{id}` | any of `{ category_id, title, vendor, description, amount_paise, expense_date }` | the submitter or `expenses.approve`. New amount/category on an approved bill, or any edit of a rejected one, returns it to pending; a paid bill's amount is locked |
+| POST | `/expenses/{id}/reopen` | `{ reason? }` | approved/rejected → pending (`expenses.approve`, or the submitter for a rejected bill) |
+| POST | `/expenses/{id}/reverse` | `{ reason }` | `transactions.reverse`: paid → reversed with a reversal entry |
 | GET | `/expenses/categories` | | member |
 | POST | `/expenses/categories` | `{ name, color, budget_paise? }` | `settings.manage` or `expenses.approve` |
 | PATCH | `/expenses/categories/{id}` | Any category field | same |

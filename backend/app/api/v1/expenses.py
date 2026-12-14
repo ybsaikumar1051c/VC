@@ -7,7 +7,16 @@ from app.core.exceptions import PermissionDeniedError
 from app.core.permissions import Permission
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.expense import CategoryCreate, CategoryUpdate, ExpenseCreate, ExpenseDecision, ExpensePayment
+from app.schemas.expense import (
+    CategoryCreate,
+    CategoryUpdate,
+    ExpenseCreate,
+    ExpenseDecision,
+    ExpensePayment,
+    ExpenseReason,
+    ExpenseReverse,
+    ExpenseUpdate,
+)
 from app.services import expense_service
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
@@ -65,6 +74,40 @@ async def update_category(
 @router.get("/{expense_id}")
 async def get_expense(expense_id: str, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
     return await expense_service.get_expense(db, ctx, expense_id)
+
+
+@router.patch("/{expense_id}")
+async def update_expense(
+    expense_id: str,
+    payload: ExpenseUpdate,
+    ctx: FestivalContext = Depends(require(Permission.EXPENSES_CREATE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Edit a bill. A new amount or category on an approved bill sends it back for approval;
+    editing a rejected bill resubmits it; a paid bill's amount is locked."""
+    return await expense_service.update_expense(db, ctx, expense_id, payload)
+
+
+@router.post("/{expense_id}/reopen")
+async def reopen_expense(
+    expense_id: str,
+    payload: ExpenseReason,
+    ctx: FestivalContext = Depends(require(Permission.EXPENSES_CREATE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Move an approved or rejected bill back to pending."""
+    return await expense_service.reopen_expense(db, ctx, expense_id, payload.reason)
+
+
+@router.post("/{expense_id}/reverse")
+async def reverse_expense(
+    expense_id: str,
+    payload: ExpenseReverse,
+    ctx: FestivalContext = Depends(require(Permission.TRANSACTIONS_REVERSE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Undo a paid bill: posts a reversal entry and marks it reversed."""
+    return await expense_service.reverse_expense(db, ctx, expense_id, payload.reason)
 
 
 @router.post("/{expense_id}/decision")

@@ -8,7 +8,7 @@ from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import ConflictError, NotFoundError
 from app.database.supabase_client import SupabaseClient
 from app.schemas.common import Page
-from app.schemas.expense import CategoryCreate, CategoryUpdate, ExpenseCreate, ExpenseDecision, ExpensePayment
+from app.schemas.expense import CategoryCreate, CategoryUpdate, ExpenseCreate, ExpenseDecision, ExpensePayment, ExpenseUpdate
 from app.services._query import page_of, safe_search
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
@@ -145,4 +145,36 @@ async def pay_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str,
         ctx.token,
         {"p_expense": expense_id, "p_payment_mode": payload.payment_mode, "p_payment_reference": payload.payment_reference},
     )
+    return await get_expense(db, ctx, expense_id)
+
+
+async def _ensure_in_festival(db: SupabaseClient, ctx: FestivalContext, expense_id: str) -> None:
+    validate_uuid(expense_id)
+    row = await db.select_one("expenses", ctx.token, {"id": f"eq.{expense_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "id"})
+    if not row:
+        raise NotFoundError("Expense not found")
+
+
+async def update_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, payload: ExpenseUpdate) -> dict[str, Any]:
+    """Edit a bill. The database decides what happens to its status (see migration 016)."""
+    await _ensure_in_festival(db, ctx, expense_id)
+    changes = payload.model_dump(mode="json", exclude_unset=True)
+    if changes.get("category_id"):
+        validate_uuid(changes["category_id"], "category id")
+    for key in ("vendor", "description"):
+        if key in changes and changes[key] is None:
+            changes[key] = ""
+    await db.rpc("update_expense", ctx.token, {"p_expense": expense_id, "p_changes": changes})
+    return await get_expense(db, ctx, expense_id)
+
+
+async def reopen_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, reason: str | None) -> dict[str, Any]:
+    await _ensure_in_festival(db, ctx, expense_id)
+    await db.rpc("reopen_expense", ctx.token, {"p_expense": expense_id, "p_reason": reason})
+    return await get_expense(db, ctx, expense_id)
+
+
+async def reverse_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, reason: str) -> dict[str, Any]:
+    await _ensure_in_festival(db, ctx, expense_id)
+    await db.rpc("reverse_expense_payment", ctx.token, {"p_expense": expense_id, "p_reason": reason})
     return await get_expense(db, ctx, expense_id)

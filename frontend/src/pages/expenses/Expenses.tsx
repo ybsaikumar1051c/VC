@@ -8,6 +8,7 @@ import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Pagination } from '@/components/common/Pagination'
 import { SearchBar } from '@/components/common/SearchBar'
+import { ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -75,15 +76,16 @@ export default function Expenses() {
     { key: 'category', header: 'Category', cell: (e) => <CategoryChip name={e.category?.name} color={e.category?.color} /> },
     { key: 'date', header: 'Date', cell: (e) => <span className="text-muted-foreground">{formatDate(e.expense_date)}</span> },
     { key: 'by', header: 'Submitted by', cell: (e) => <span className="text-muted-foreground">{e.submitter?.full_name ?? '—'}</span> },
-    { key: 'status', header: 'Status', cell: (e) => <StatusBadge status={e.status} /> },
+    { key: 'status', header: 'Status', cell: (e) => <ExpenseStatusSelect e={e} /> },
     { key: 'amount', header: 'Amount', align: 'right', cell: (e) => <span className="font-semibold tabular">{formatINR(e.amount_paise)}</span> },
+    { key: 'edit', header: '', align: 'right', cell: (e) => <ExpenseEditButton e={e} /> },
   ]
 
   return (
     <Page>
       <PageHeader
         title="Expenses"
-        description="Submitted → approved → paid. Only a paid expense creates a debit in the ledger."
+        description="Bills are approved, then paid. Change a status from the list or use the pencil to edit a bill. Only a paid bill reduces the balance."
         actions={
           <>
             <Button asChild variant="outline">

@@ -11,6 +11,10 @@ export const expenseService = {
     http.post<Expense>(`/expenses/${id}/decision`, { decision, remarks: remarks || null }),
   pay: (id: string, payment_mode: PaymentMode, payment_reference?: string) =>
     http.post<Expense>(`/expenses/${id}/pay`, { payment_mode, payment_reference: payment_reference || null }),
+  /** Only the fields sent change; see migration 016 for what that does to the status. */
+  update: (id: string, body: Partial<ExpenseInput>) => http.patch<Expense>(`/expenses/${id}`, body),
+  reopen: (id: string, reason?: string) => http.post<Expense>(`/expenses/${id}/reopen`, { reason: reason || null }),
+  reverse: (id: string, reason: string) => http.post<Expense>(`/expenses/${id}/reverse`, { reason }),
   categories: () => http.get<ExpenseCategory[]>('/expenses/categories'),
   createCategory: (body: CategoryInput) => http.post<ExpenseCategory>('/expenses/categories', body),
   updateCategory: (id: string, body: Partial<CategoryInput>) => http.patch<ExpenseCategory>(`/expenses/categories/${id}`, body),

@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.common import AmountMixin, PaymentMode
+from app.schemas.common import AmountMixin, PaymentMode, clean_text
+from app.utils.dates import today_ist
 
 
 class ExpenseCreate(AmountMixin):
@@ -14,6 +15,38 @@ class ExpenseCreate(AmountMixin):
     vendor: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     expense_date: date | None = None
+
+
+class ExpenseUpdate(BaseModel):
+    """Only the fields sent are changed. Send vendor/description as "" to clear them."""
+
+    category_id: str | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    vendor: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    amount_paise: int | None = Field(default=None, gt=0, le=100_000_000_000, strict=True)
+    expense_date: date | None = None
+
+    @field_validator("title", "vendor", "description", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return clean_text(v) if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _check(self) -> "ExpenseUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Nothing to change")
+        if self.expense_date and self.expense_date > today_ist():
+            raise ValueError("Bill date cannot be in the future")
+        return self
+
+
+class ExpenseReason(BaseModel):
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class ExpenseReverse(BaseModel):
+    reason: str = Field(min_length=3, max_length=300)
 
 
 class ExpenseDecision(BaseModel):

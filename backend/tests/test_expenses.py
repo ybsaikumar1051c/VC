@@ -61,3 +61,36 @@ def test_member_cannot_pay(client, fake_db):
 def test_member_cannot_create_category(client):
     response = client.post("/api/v1/expenses/categories", headers=headers("member-token"), json={"name": "Flowers"})
     assert response.status_code == 403
+
+
+def test_edit_expense_sends_only_changed_fields(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    response = client.patch(
+        f"/api/v1/expenses/{expense['id']}", headers=headers("member-token"), json={"amount_paise": 75000, "vendor": None}
+    )
+    assert response.status_code == 200
+    assert fake_db.rpc_calls[-1] == (
+        "update_expense",
+        {"p_expense": expense["id"], "p_changes": {"amount_paise": 75000, "vendor": ""}},
+    )
+
+
+def test_edit_expense_validates(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    url = f"/api/v1/expenses/{expense['id']}"
+    assert client.patch(url, headers=headers(), json={}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"amount_paise": 0}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"title": "x"}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"expense_date": "2999-01-01"}).status_code == 422
+    assert fake_db.rpc_calls == []
+
+
+def test_reopen_and_reverse_permissions(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    assert client.post(f"/api/v1/expenses/{expense['id']}/reopen", headers=headers("member-token"), json={}).status_code == 200
+    assert fake_db.rpc_calls[-1][0] == "reopen_expense"
+    url = f"/api/v1/expenses/{expense['id']}/reverse"
+    assert client.post(url, headers=headers("member-token"), json={"reason": "Paid twice"}).status_code == 403
+    assert client.post(url, headers=headers("treasurer-token"), json={"reason": ""}).status_code == 422
+    assert client.post(url, headers=headers("treasurer-token"), json={"reason": "Paid twice"}).status_code == 200
+    assert fake_db.rpc_calls[-1] == ("reverse_expense_payment", {"p_expense": expense["id"], "p_reason": "Paid twice"})

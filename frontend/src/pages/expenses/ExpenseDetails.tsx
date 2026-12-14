@@ -8,7 +8,7 @@ import { ErrorState } from '@/components/common/EmptyState'
 import { Loader } from '@/components/common/Loader'
 import { Page } from '@/components/common/Motion'
 import { DetailRow, PageHeader } from '@/components/common/PageHeader'
-import { StatusBadge } from '@/components/common/StatusBadge'
+import { ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
 import { Timeline } from '@/components/common/Timeline'
 import { TransactionRow } from '@/components/dashboard/RecentTransactions'
 import { AttachmentGrid, FileUpload } from '@/components/forms/FileUpload'
@@ -45,7 +45,7 @@ export default function ExpenseDetails() {
         eyebrow={e.reference}
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {e.title} <StatusBadge status={e.status} className="text-sm" />
+            {e.title} <ExpenseStatusSelect e={e} />
           </span>
         }
         description={
@@ -56,6 +56,7 @@ export default function ExpenseDetails() {
         }
         actions={
           <>
+            <ExpenseEditButton e={e} label />
             {e.status === 'pending' && can('expenses.approve') && (
               <>
                 <Button variant="outline" onClick={() => setRejectOpen(true)}>

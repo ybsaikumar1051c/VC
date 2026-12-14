@@ -58,6 +58,9 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `record_auction_payment` | `collections.verify` | closed → paid, credit, receipt |
 | `decide_expense` | `expenses.approve` | Approve or reject; non-admins can't decide their own |
 | `pay_expense` | `expenses.pay` | approved → paid, debit |
+| `update_expense` | submitter or `expenses.approve` | edit a bill (jsonb of changed fields); re-approval rules as in 016 |
+| `reopen_expense` | `expenses.approve` (submitter for rejected) | approved / rejected → pending |
+| `reverse_expense_payment` | `transactions.reverse` | paid → reversed via `reverse_transaction` |
 | `reverse_transaction` | `transactions.reverse` | Opposite entry + source marked reversed |
 | `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
 | `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets, events (dates shifted by the Chavithi date difference) and sponsors (as pledged); closing balance → opening credit |

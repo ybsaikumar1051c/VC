@@ -38,7 +38,14 @@ If a Chandha was wrong, set it to **Cancelled** or correct the amount from the l
 
 1. **Add expense**: choose the category, give a title, vendor and amount, and attach a photo of the bill.
 2. A treasurer or admin **approves** it (or rejects it with a reason). You can't approve your own bill unless you're an admin.
-3. When the money is actually paid, the treasurer taps **Pay**. Only then does it leave the balance.
+3. When the money is actually paid, the treasurer picks **Mark paid** and enters how it was paid. Only then does it leave the balance.
+
+Each bill's status in the list is a dropdown that offers only the next steps that make sense: **Approve**, **Reject**, **Mark paid**, **Back to approval**, **Send for approval again** (after a rejection) and **Reverse payment**. Steps your role can't take are greyed out.
+
+Use the pencil to **edit** a bill (yours, or any bill if you're an approver):
+- Changing the amount or category of an approved bill sends it back for approval.
+- Editing a rejected bill sends it for approval again.
+- A paid bill's amount is locked. Reverse the payment first; the ledger keeps both entries.
 
 Set budgets per category under **Expenses → Categories** to see spending against them.
 

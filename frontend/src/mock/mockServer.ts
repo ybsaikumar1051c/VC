@@ -983,6 +983,46 @@ route('POST', '/expenses/:id/pay', ({ fid, params, body }) => {
   ops.payExpense(findExpense(params[0], fid).id, body.payment_mode, body.payment_reference || null)
   return expenseView(findExpense(params[0], fid), true)
 }, { perm: 'expenses.pay' })
+// Mirrors update_expense / reopen_expense / reverse_expense_payment (016)
+route('PATCH', '/expenses/:id', ({ fid, params, body }) => {
+  const e = findExpense(params[0], fid)
+  if (!can(fid, 'expenses.approve') && e.submitted_by !== actor) fail(403, 'permission_denied', 'You can only edit expenses you submitted')
+  if (e.status === 'reversed') fail(400, 'bad_request', 'A reversed expense cannot be edited')
+  need(Object.keys(body).length > 0, 'Nothing to change')
+  const amount = body.amount_paise ?? e.amount_paise
+  if (body.amount_paise != null) positiveInt(body.amount_paise)
+  const category = body.category_id ?? e.category_id
+  if (!db.categories.some((c) => c.id === category && c.festival_id === fid)) fail(400, 'bad_request', 'Category does not belong to this festival')
+  if (body.title != null) need(String(body.title).trim().length >= 2, 'Title is too short')
+  if (e.status === 'paid' && amount !== e.amount_paise) fail(400, 'bad_request', 'This bill is already paid. Reverse the payment first to change the amount.')
+  const date = body.expense_date ?? e.expense_date
+  if (date > today()) fail(422, 'validation_error', 'Bill date cannot be in the future')
+  const reapprove = (e.status === 'approved' && (amount !== e.amount_paise || category !== e.category_id)) || e.status === 'rejected'
+  patch('expenses', 'expenses', e, {
+    title: body.title?.trim() || e.title,
+    vendor: 'vendor' in body ? body.vendor?.trim() || null : e.vendor,
+    description: 'description' in body ? body.description?.trim() || null : e.description,
+    amount_paise: amount, category_id: category, expense_date: date,
+    ...(reapprove ? { status: 'pending', approved_by: null, approved_at: null, rejection_reason: null } : {}),
+  })
+  return expenseView(e, true)
+}, { perm: 'expenses.create' })
+route('POST', '/expenses/:id/reopen', ({ fid, params }) => {
+  const e = findExpense(params[0], fid)
+  if (!['approved', 'rejected'].includes(e.status)) fail(400, 'bad_request', `Only approved or rejected expenses can go back to pending (current: ${e.status})`)
+  if (!can(fid, 'expenses.approve') && !(e.status === 'rejected' && e.submitted_by === actor)) fail(403, 'permission_denied', 'You do not have permission to do this')
+  patch('expenses', 'expenses', e, { status: 'pending', approved_by: null, approved_at: null, rejection_reason: null })
+  return expenseView(e, true)
+}, { perm: 'expenses.create' })
+route('POST', '/expenses/:id/reverse', ({ fid, params, body }) => {
+  const e = findExpense(params[0], fid)
+  if (e.status !== 'paid') fail(400, 'bad_request', `Only paid expenses can be reversed (current: ${e.status})`)
+  need((body.reason ?? '').trim().length >= 3, 'Please give a reason (at least 3 characters)')
+  const tx = db.transactions.find((t) => t.source_type === 'expense' && t.source_id === e.id && !db.transactions.some((r) => r.reversal_of === t.id))
+    ?? fail(400, 'bad_request', 'No ledger payment found for this expense')
+  ops.reverse(tx.id, body.reason)
+  return expenseView(e, true)
+}, { perm: 'transactions.reverse' })
 
 // transactions -------------------------------------------------------
 route('GET', '/transactions', ({ fid, q }) => {
