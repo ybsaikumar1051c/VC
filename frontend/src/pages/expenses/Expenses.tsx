@@ -14,7 +14,7 @@ import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/misc'
 import { useFetch } from '@/hooks/useFetch'
-import { useDebounced, usePagination } from '@/hooks/usePagination'
+import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
 import { downloadCSV, rupees } from '@/lib/csv'
 import { errorMessage } from '@/services/api'
@@ -39,18 +39,18 @@ export default function Expenses() {
   const [category, setCategory] = useState(params.get('category') ?? '')
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
-  const { page, setPage, pageSize } = usePagination(`${status}|${category}|${q}`)
+  const { page, setPage, pageSize, setPageSize } = usePagination(`${status}|${category}|${q}`, 'expenses')
   const { can } = usePermissions()
 
   const categories = useFetch(() => expenseService.categories(), [])
   const { data, loading, error, refreshing, reload } = useFetch(
     () => expenseService.list({ status, category_id: category, search: q, page, page_size: pageSize }),
-    [status, category, q, page],
+    [status, category, q, page, pageSize],
   )
 
   async function exportCsv() {
     try {
-      const all = await expenseService.list({ status, category_id: category, search: q, page: 1, page_size: 100 })
+      const all = { items: await fetchAllPages((p, size) => expenseService.list({ status, category_id: category, search: q, page: p, page_size: size })) }
       downloadCSV(
         `expenses-${status || 'all'}.csv`,
         ['Date', 'Reference', 'Title', 'Vendor', 'Category', 'Amount (Rs)', 'Status', 'Submitted by', 'Approved by', 'Payment mode'],
@@ -169,7 +169,7 @@ export default function Expenses() {
             }
           />
         )}
-        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} />}
+        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
     </Page>
   )

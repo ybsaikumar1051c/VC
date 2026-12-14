@@ -43,10 +43,10 @@ const HIDDEN_FIELDS = new Set(['updated_at'])
 export default function AuditLogs() {
   const [table, setTable] = useState('')
   const [action, setAction] = useState('')
-  const { page, setPage, pageSize } = usePagination(`${table}|${action}`, 30)
+  const { page, setPage, pageSize, setPageSize } = usePagination(`${table}|${action}`, 'audit', 50)
   const { data, loading, error, reload } = useFetch(
     () => memberService.auditLogs({ table_name: table || undefined, action: action || undefined, page, page_size: pageSize }),
-    [table, action, page],
+    [table, action, page, pageSize],
   )
 
   return (
@@ -80,7 +80,7 @@ export default function AuditLogs() {
               <LogRow key={log.id} log={log} index={i} />
             ))}
           </ul>
-          <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} />
+          <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />
         </Card>
       )}
     </Page>

@@ -16,7 +16,7 @@ import { Select } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { useFetch } from '@/hooks/useFetch'
-import { useDebounced, usePagination } from '@/hooks/usePagination'
+import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { downloadCSV, rupees } from '@/lib/csv'
 import { downloadReport, pdfMoney } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
@@ -36,18 +36,12 @@ export default function Transactions() {
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
   const filters = { direction, source_type: source, search: q, date_from: from, date_to: to }
-  const { page, setPage, pageSize } = usePagination(JSON.stringify(filters), 25)
+  const { page, setPage, pageSize, setPageSize } = usePagination(JSON.stringify(filters), 'ledger', 20)
   const balance = useFetch(() => dashboardService.balance(), [])
-  const { data, loading, error, refreshing, reload } = useFetch(() => transactionService.list({ ...filters, page, page_size: pageSize }), [direction, source, q, from, to, page])
+  const { data, loading, error, refreshing, reload } = useFetch(() => transactionService.list({ ...filters, page, page_size: pageSize }), [direction, source, q, from, to, page, pageSize])
 
   async function fetchAll() {
-    const rows: Transaction[] = []
-    for (let p = 1; p < 50; p++) {
-      const res = await transactionService.list({ ...filters, page: p, page_size: 100 })
-      rows.push(...res.items)
-      if (rows.length >= res.total) break
-    }
-    return rows
+    return fetchAllPages<Transaction>((p, size) => transactionService.list({ ...filters, page: p, page_size: size }))
   }
 
   async function exportCsv() {
@@ -217,7 +211,7 @@ export default function Transactions() {
             empty={<EmptyState icon={ArrowLeftRight} title="No ledger entries" description="Entries appear when collections are verified, auctions are paid, or expenses are paid." />}
           />
         )}
-        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} />}
+        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
     </Page>
   )

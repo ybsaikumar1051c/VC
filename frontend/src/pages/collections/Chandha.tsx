@@ -16,7 +16,7 @@ import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/input'
 import { Avatar, Tabs } from '@/components/ui/misc'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
-import { useDebounced, usePagination } from '@/hooks/usePagination'
+import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
 import { downloadCSV, rupees } from '@/lib/csv'
 import { errorMessage } from '@/services/api'
@@ -40,14 +40,14 @@ export default function Chandha() {
   const [mode, setMode] = useState<PaymentMode | ''>('')
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
-  const { page, setPage, pageSize } = usePagination(`${status}|${mode}|${q}`)
+  const { page, setPage, pageSize, setPageSize } = usePagination(`${status}|${mode}|${q}`, 'collections')
   const { can } = usePermissions()
   const [rejecting, setRejecting] = useState<Collection | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const { data, loading, error, refreshing, reload } = useFetch(
     () => collectionService.list({ status, payment_mode: mode, search: q, page, page_size: pageSize }),
-    [status, mode, q, page],
+    [status, mode, q, page, pageSize],
   )
 
   async function verify(c: Collection) {
@@ -66,7 +66,7 @@ export default function Chandha() {
 
   async function exportCsv() {
     try {
-      const all = await collectionService.list({ status, payment_mode: mode, search: q, page: 1, page_size: 100 })
+      const all = { items: await fetchAllPages((p, size) => collectionService.list({ status, payment_mode: mode, search: q, page: p, page_size: size })) }
       downloadCSV(
         `chandha-${status || 'all'}.csv`,
         ['Date', 'Reference', 'Donor', 'Area', 'Amount (Rs)', 'Mode', 'Status', 'Collected by'],
@@ -210,7 +210,7 @@ export default function Chandha() {
             }
           />
         )}
-        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} />}
+        {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
 
       <ConfirmDialog

@@ -39,11 +39,11 @@ type Values = z.infer<typeof schema>
 export default function Donors() {
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
-  const { page, setPage } = usePagination(q, 24)
+  const { page, setPage, pageSize, setPageSize } = usePagination(q, 'donors', 20)
   const { can } = usePermissions()
   const [editing, setEditing] = useState<Donor | 'new' | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
-  const { data, loading, error, reload } = useFetch(() => donorService.list({ search: q, page, page_size: 24 }), [q, page])
+  const { data, loading, error, reload } = useFetch(() => donorService.list({ search: q, page, page_size: pageSize }), [q, page, pageSize])
 
   return (
     <Page>
@@ -94,7 +94,7 @@ export default function Donors() {
               </motion.button>
             ))}
           </motion.div>
-          <Pagination page={page} pageSize={24} total={data.total} onPageChange={setPage} />
+          <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />
         </>
       )}
 

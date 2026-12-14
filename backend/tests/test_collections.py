@@ -68,3 +68,8 @@ def test_empty_filters_are_ignored(client):
     """The "All" tab sends blank filters; they must not fail validation."""
     res = client.get("/api/v1/collections?status=&payment_mode=&search=", headers=headers())
     assert res.status_code == 200, res.text
+
+
+def test_page_size_up_to_1000(client):
+    assert client.get("/api/v1/collections?page_size=1000", headers=headers()).status_code == 200
+    assert client.get("/api/v1/collections?page_size=1001", headers=headers()).status_code == 422

@@ -390,7 +390,7 @@ const userRef = (id: string | null) => {
 }
 function paginate<T>(rows: T[], q: URLSearchParams, defaultSize = 20) {
   const page = Math.max(1, Number(q.get('page') ?? 1))
-  const size = Math.min(100, Math.max(1, Number(q.get('page_size') ?? defaultSize)))
+  const size = Math.min(1000, Math.max(1, Number(q.get('page_size') ?? defaultSize)))
   return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, page_size: size }
 }
 const like = (value: unknown, term: string) => String(value ?? '').toLowerCase().includes(term.toLowerCase())

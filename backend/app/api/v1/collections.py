@@ -21,7 +21,7 @@ async def list_collections(
     date_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     date_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=1000),
     ctx: FestivalContext = Depends(get_festival_context),
     db: SupabaseClient = Depends(get_db),
 ):
@@ -46,7 +46,7 @@ async def create_collection(
 async def list_receipts(
     search: str | None = Query(default=None, max_length=80),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=1000),
     ctx: FestivalContext = Depends(get_festival_context),
     db: SupabaseClient = Depends(get_db),
 ):

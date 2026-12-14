@@ -43,7 +43,7 @@ async def audit_logs(
     record_id: str | None = None,
     actor_id: str | None = None,
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=30, ge=1, le=100),
+    page_size: int = Query(default=30, ge=1, le=1000),
     ctx: FestivalContext = Depends(require(Permission.AUDIT_VIEW)),
     db: SupabaseClient = Depends(get_db),
 ):
