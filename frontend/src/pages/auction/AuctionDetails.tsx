@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, Ban, CalendarClock, Crown, Download, Radio, Undo2, Wallet } from 'lucide-react'
+import { ArrowRight, CalendarClock, Crown, Download, Radio, Undo2, Wallet } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -28,6 +28,7 @@ import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { PAYMENT_MODES } from '../collections/AddCollection'
 import { ContactButtons } from '@/components/messages/ContactButtons'
+import { AuctionAmount, AuctionStatusSelect } from '@/components/auction/AuctionControls'
 import { auctionVars } from '@/lib/messageVars'
 
 export default function AuctionDetails() {
@@ -38,7 +39,6 @@ export default function AuctionDetails() {
   const [undoOpen, setUndoOpen] = useState(false)
   const { data: a, loading, error, reload } = useFetch(() => auctionService.get(id), [id])
   const [payOpen, setPayOpen] = useState(false)
-  const [cancelOpen, setCancelOpen] = useState(false)
 
   if (loading && !a) return <Loader />
   if (error || !a) return <ErrorState message={error ?? 'Not found'} onRetry={reload} />
@@ -50,7 +50,7 @@ export default function AuctionDetails() {
         eyebrow={a.reference}
         title={
           <span className="flex flex-wrap items-center gap-3">
-            {a.item_name} <StatusBadge status={a.status} className="text-sm" />
+            {a.item_name} <AuctionStatusSelect a={a} />
           </span>
         }
         description={`${formatDate(a.auction_date)} · Base price ${formatINR(a.base_price_paise)}`}
@@ -59,11 +59,6 @@ export default function AuctionDetails() {
             {a.receipt && festival && (
               <Button variant="outline" onClick={() => downloadReceipt({ ...a.receipt!, description: `${a.item_name} auction` }, festival)}>
                 <Download /> Receipt
-              </Button>
-            )}
-            {['open', 'closed'].includes(a.status) && can('auctions.manage') && (
-              <Button variant="outline" onClick={() => setCancelOpen(true)}>
-                <Ban /> Cancel
               </Button>
             )}
             {a.status === 'open' && (
@@ -113,11 +108,13 @@ export default function AuctionDetails() {
                 ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}`
                 : a.status === 'carried_forward'
                   ? `Pays next year with ${a.carry_interest_pct ?? 0}% interest`
-                  : 'Payment pending'}
+                  : ['cancelled', 'reversed'].includes(a.status)
+                    ? 'Auction cancelled'
+                    : 'Payment pending'}
             </p>
           </div>
           <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-col sm:items-end">
-            <p className="text-2xl font-extrabold tabular">{formatINR(a.winning_bid.amount_paise)}</p>
+            <AuctionAmount a={a} className="text-2xl font-extrabold" />
             <ContactButtons
               phone={a.winning_bid.bidder_phone}
               name={a.winning_bid.bidder_name}
@@ -156,11 +153,11 @@ export default function AuctionDetails() {
                     <span className="w-6 shrink-0 text-center text-sm font-bold text-muted-foreground">#{i + 1}</span>
                     <Avatar name={b.bidder_name} className="hidden h-8 w-8 shrink-0 sm:inline-flex" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="min-w-0 break-words text-sm font-semibold">{b.bidder_name}</p>
-                        <p className="shrink-0 font-bold tabular">{formatINR(b.amount_paise)}</p>
+                      <p className="text-sm font-semibold leading-snug">{b.bidder_name}</p>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                        <p className="text-xs text-muted-foreground">{formatDateTime(b.created_at)}</p>
+                        <p className="font-bold tabular">{formatINR(b.amount_paise)}</p>
                       </div>
-                      <p className="text-xs text-muted-foreground">{formatDateTime(b.created_at)}</p>
                     </div>
                     <ContactButtons phone={b.bidder_phone} name={b.bidder_name} vars={auctionVars(a)} template={a.status === 'open' ? 'auction' : 'custom'} size="sm" />
                   </motion.li>
@@ -238,24 +235,6 @@ export default function AuctionDetails() {
           try {
             await auctionService.undoCarryForward(a.id)
             toast.success('Undone — awaiting payment again')
-            notifyDataChanged()
-          } catch (e) {
-            toast.error(errorMessage(e))
-            throw e
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
-        title="Cancel this auction?"
-        description="No money has been received, so nothing changes in the ledger."
-        confirmLabel="Cancel auction"
-        variant="destructive"
-        onConfirm={async () => {
-          try {
-            await auctionService.cancel(a.id)
-            toast.success('Auction cancelled')
             notifyDataChanged()
           } catch (e) {
             toast.error(errorMessage(e))

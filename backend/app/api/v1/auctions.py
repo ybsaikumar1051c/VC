@@ -6,7 +6,7 @@ from app.core.dependencies import FestivalContext, get_festival_context, require
 from app.core.permissions import Permission
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, BidCreate
+from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, AuctionUpdate, BidCreate
 from app.services import auction_service
 
 router = APIRouter(prefix="/auctions", tags=["auctions"])
@@ -41,6 +41,17 @@ async def winners(ctx: FestivalContext = Depends(get_festival_context), db: Supa
 @router.get("/{auction_id}")
 async def get_auction(auction_id: str, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
     return await auction_service.get_auction(db, ctx, auction_id)
+
+
+@router.patch("/{auction_id}")
+async def update_auction(
+    auction_id: str,
+    payload: AuctionUpdate,
+    ctx: FestivalContext = Depends(require(Permission.AUCTIONS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Change status or correct the winning amount. Money changes reverse and re-post ledger entries."""
+    return await auction_service.update_auction(db, ctx, auction_id, payload)
 
 
 @router.post("/{auction_id}/bids", status_code=status.HTTP_201_CREATED)

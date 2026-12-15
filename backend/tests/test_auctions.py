@@ -93,3 +93,23 @@ def test_carry_forward_rules(client):
     assert client.post(url, headers=headers("member-token"), json={"interest_pct": 5}).status_code == 403
     assert client.post(url, headers=headers(), json={"interest_pct": 101}).status_code == 422
     assert client.post(url, headers=headers(), json={"interest_pct": -1}).status_code == 422
+
+
+def test_update_auction_status_and_amount(client, fake_db):
+    auction = _create_auction(client).json()
+    url = f"/api/v1/auctions/{auction['id']}"
+    res = client.patch(url, headers=headers(), json={"status": "paid", "payment_mode": "cash", "amount_paise": 250000})
+    assert res.status_code == 200, res.text
+    assert fake_db.rpc_calls[-1] == (
+        "update_auction",
+        {"p_auction": auction["id"], "p_status": "paid", "p_amount_paise": 250000, "p_payment_mode": "cash", "p_reason": None},
+    )
+
+
+def test_update_auction_rules(client):
+    auction = _create_auction(client).json()
+    url = f"/api/v1/auctions/{auction['id']}"
+    assert client.patch(url, headers=headers("member-token"), json={"status": "closed"}).status_code == 403
+    assert client.patch(url, headers=headers(), json={}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"status": "carried_forward"}).status_code == 422
+    assert client.patch(url, headers=headers(), json={"amount_paise": 0}).status_code == 422

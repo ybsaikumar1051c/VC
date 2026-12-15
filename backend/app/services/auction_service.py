@@ -7,7 +7,7 @@ from typing import Any
 from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, BidCreate
+from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, AuctionUpdate, BidCreate
 from app.schemas.common import Page
 from app.services._query import page_of
 from app.utils.dates import today_ist
@@ -70,7 +70,7 @@ async def get_auction(db: SupabaseClient, ctx: FestivalContext, auction_id: str)
     row["bid_count"] = len(row["bids"])
     row["highest_bid_paise"] = row["bids"][0]["amount_paise"] if row["bids"] else None
     row["receipt"] = await db.select_one(
-        "receipts", ctx.token, {"source_type": "eq.auction", "source_id": f"eq.{auction_id}", "select": "*"}
+        "receipts", ctx.token, {"source_type": "eq.auction", "source_id": f"eq.{auction_id}", "cancelled_at": "is.null", "select": "*"}
     )
     row["carried_from"] = await _carry_ref(db, ctx, {"id": f"eq.{row['carried_from_auction_id']}"}) if row.get("carried_from_auction_id") else None
     row["carried_to"] = await _carry_ref(db, ctx, {"carried_from_auction_id": f"eq.{auction_id}"})
@@ -178,4 +178,20 @@ async def carry_forward(db: SupabaseClient, ctx: FestivalContext, auction_id: st
 async def undo_carry_forward(db: SupabaseClient, ctx: FestivalContext, auction_id: str) -> dict[str, Any]:
     validate_uuid(auction_id)
     await db.rpc("undo_carry_forward", ctx.token, {"p_auction": auction_id})
+    return await get_auction(db, ctx, auction_id)
+
+
+async def update_auction(db: SupabaseClient, ctx: FestivalContext, auction_id: str, payload: AuctionUpdate) -> dict[str, Any]:
+    validate_uuid(auction_id)
+    await db.rpc(
+        "update_auction",
+        ctx.token,
+        {
+            "p_auction": auction_id,
+            "p_status": payload.status,
+            "p_amount_paise": payload.amount_paise,
+            "p_payment_mode": payload.payment_mode,
+            "p_reason": payload.reason,
+        },
+    )
     return await get_auction(db, ctx, auction_id)

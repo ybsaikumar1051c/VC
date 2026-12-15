@@ -68,6 +68,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | POST | `/auctions/{id}/close` | | `auctions.manage` |
 | POST | `/auctions/{id}/cancel` | | `auctions.manage` |
 | POST | `/auctions/{id}/payment` | `{ payment_mode, payment_reference? }` | `collections.verify`: credit + receipt |
+| PATCH | `/auctions/{id}` | `{ status?: open\|closed\|paid\|cancelled, amount_paise?, payment_mode?, reason? }` | `auctions.manage` (+ `collections.verify` when paid is involved): status change or winning-amount correction; money changes reverse and re-post |
 | POST | `/auctions/{id}/carry-forward` | `{ interest_pct }` (0–100) | `auctions.manage`: closed → carried_forward; next year gets an unpaid copy for bid + interest (now, or when next year is started/linked) |
 | POST | `/auctions/{id}/carry-forward/undo` | | `auctions.manage`: back to closed; next year's copy is cancelled if still unpaid |
 

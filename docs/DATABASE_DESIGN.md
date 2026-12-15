@@ -56,6 +56,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `reject_collection` | `collections.verify` | pending → rejected (reason required) |
 | `close_auction` / `cancel_auction` | `auctions.manage` | Picks the highest bid / cancels |
 | `record_auction_payment` | `collections.verify` | closed → paid, credit, receipt |
+| `update_auction` | `auctions.manage` (+ `collections.verify` for paid) | Any status among open/closed/paid/cancelled and the winning amount; reverses the live credit (`REV:`), posts `AUC:<id>:n`, reissues the receipt; corrects the winning bid in place (audited) |
 | `carry_forward_auction` | `auctions.manage` | closed → carried_forward with `carry_interest_pct`; creates next year's closed copy (`carried_from_auction_id`, `carried_principal_paise`, `carried_interest_paise`) when next year exists, else the `festivals` trigger does it on start/link |
 | `undo_carry_forward` | `auctions.manage` | carried_forward → closed; cancels next year's copy if it is still closed (unpaid) |
 | `decide_expense` | `expenses.approve` | Approve or reject; non-admins can't decide their own |

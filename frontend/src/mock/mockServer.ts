@@ -707,7 +707,7 @@ function auctionView(a: Row, full = false) {
     bid_count: bids.length,
     highest_bid_paise: bids[0]?.amount_paise ?? null,
     highest_bidder: bids[0]?.bidder_name ?? null,
-    ...(full ? { bids, receipt: db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id) ?? null, ...carryLinks(a) } : {}),
+    ...(full ? { bids, receipt: db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id && !r.cancelled_at) ?? null, ...carryLinks(a) } : {}),
   }
 }
 
@@ -962,6 +962,58 @@ route('POST', '/auctions/:id/close', ({ fid, params }) => {
 route('POST', '/auctions/:id/cancel', ({ fid, params }) => {
   ops.cancelAuction(findAuction(params[0], fid).id)
   return auctionView(findAuction(params[0], fid), true)
+}, { perm: 'auctions.manage' })
+/** Same rules as update_auction(): status and winning amount, with ledger reversals. */
+route('PATCH', '/auctions/:id', ({ fid, params, body }) => {
+  const a = findAuction(params[0], fid)
+  const { status, amount_paise: amount, payment_mode, reason } = body
+  if (status == null && amount == null) fail(422, 'validation_error', 'Send a status or an amount to change')
+  if (status && !['open', 'closed', 'paid', 'cancelled'].includes(status)) fail(422, 'validation_error', 'Status must be open, closed, paid or cancelled')
+  if (amount != null) positiveInt(amount)
+  if (a.status === 'carried_forward') fail(400, 'bad_request', 'This laddu pays next year. Use Undo first, then change it.')
+  const cur = a.status === 'reversed' ? 'cancelled' : a.status
+  const target = status || cur
+  let bid = db.bids.find((b) => b.id === a.winning_bid_id)
+  let amt = amount ?? bid?.amount_paise
+  if (target === cur && amt === bid?.amount_paise) return auctionView(a, true)
+  if (cur === 'paid' || target === 'paid') requirePerm(fid, 'collections.verify')
+  if (amount != null && target === 'open') fail(400, 'bad_request', 'Close bidding first to set the winning amount.')
+  if (['closed', 'paid'].includes(target) && !bid) {
+    bid = db.bids.filter((b) => b.auction_id === a.id).sort((x, y) => y.amount_paise - x.amount_paise || x.created_at.localeCompare(y.created_at))[0]
+    if (!bid) fail(400, 'bad_request', 'Cannot close an auction with no bids. Cancel it instead.')
+    amt = amount ?? bid!.amount_paise
+  }
+  const note = reason?.trim() || null
+  let live = db.transactions.find((t) => t.source_type === 'auction' && t.source_id === a.id && !db.transactions.some((r) => r.reversal_of === t.id))
+  if (live && !(target === 'paid' && live.amount_paise === amt)) {
+    postLedger(fid, 'debit', live.amount_paise, 'reversal', a.id, `REV:${live.id}`,
+      `Reversal: ${note ?? (target === 'paid' ? 'auction amount corrected' : target === 'cancelled' ? 'auction cancelled' : 'auction payment taken back')}`, live.payment_mode, live.id)
+    const receipt = db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id && !r.cancelled_at)
+    if (receipt) patch('receipts', 'receipts', receipt, { cancelled_at: now(), cancel_reason: note ?? (target === 'paid' ? 'Amount corrected' : 'Status changed') })
+    live = undefined
+  }
+  if (bid && amt !== bid.amount_paise) {
+    patch('bids', 'auction_bids', bid, { amount_paise: amt })
+    if (a.carried_from_auction_id) {
+      const principal = Math.min(a.carried_principal_paise ?? amt!, amt!)
+      Object.assign(a, { carried_principal_paise: principal, carried_interest_paise: amt! - principal })
+    }
+  }
+  const mode = payment_mode ?? a.payment_mode
+  if (target === 'paid' && !MODES.includes(mode)) fail(400, 'bad_request', 'Choose how the winner paid')
+  patch('auctions', 'auctions', a, {
+    status: target,
+    winning_bid_id: target === 'open' ? null : ['closed', 'paid'].includes(target) ? bid!.id : a.winning_bid_id,
+    payment_mode: target === 'paid' ? mode : null,
+    payment_reference: target === 'paid' ? a.payment_reference : null,
+    paid_at: target === 'paid' ? (cur === 'paid' ? a.paid_at : now()) : null,
+  })
+  if (target === 'paid' && !live) {
+    const n = db.transactions.filter((t) => t.source_type === 'auction' && t.source_id === a.id).length + 1
+    postLedger(fid, 'credit', amt!, 'auction', a.id, n > 1 ? `AUC:${a.id}:${n}` : `AUC:${a.id}`, `${a.item_name} auction - ${bid!.bidder_name}`, mode)
+    issueReceipt(fid, 'auction', a.id, bid!.bidder_name, amt!, mode)
+  }
+  return auctionView(a, true)
 }, { perm: 'auctions.manage' })
 route('POST', '/auctions/:id/carry-forward', ({ fid, params, body }) => {
   const a = findAuction(params[0], fid)
