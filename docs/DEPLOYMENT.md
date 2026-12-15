@@ -4,8 +4,8 @@ Three parts: **Supabase** (database and auth), the **API** (Cloudflare Python Wo
 
 > **Live:** website https://chanda-book-one.vercel.app · API https://chanda-book-api.saikumar9390c.workers.dev
 >
-> Redeploy the API (needs Node 22+ and uv): `cd backend && uv sync && uv run pywrangler deploy`.
-> Redeploy the website: `cd frontend && npx vercel deploy --prod`.
+> Both deploy automatically on a push to `main`: the website through Vercel's GitHub connection (root directory `frontend`), the API through `.github/workflows/deploy-api.yml` (tests first; needs the `CLOUDFLARE_API_TOKEN` repo secret).
+> Manual API deploy (Node 22+ and uv): `cd backend && uv sync && uv run pywrangler deploy`.
 > The API code lives in `backend/src` so the Worker bundle stays under the 3 MB free limit.
 
 ## 1. Supabase
