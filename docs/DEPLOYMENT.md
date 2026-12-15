@@ -2,6 +2,12 @@
 
 Three parts: **Supabase** (database and auth), the **API** (Cloudflare Python Worker, or any Python host), and the **frontend** (Vercel).
 
+> **Live:** website https://chanda-book-one.vercel.app · API https://chanda-book-api.saikumar9390c.workers.dev
+>
+> Redeploy the API (needs Node 22+ and uv): `cd backend && uv sync && uv run pywrangler deploy`.
+> Redeploy the website: `cd frontend && npx vercel deploy --prod`.
+> The API code lives in `backend/src` so the Worker bundle stays under the 3 MB free limit.
+
 ## 1. Supabase
 
 1. Create a project at supabase.com, choosing a region near your users (for example Mumbai, `ap-south-1`).
