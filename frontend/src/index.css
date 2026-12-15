@@ -136,3 +136,12 @@
 /* Chevron for native <select> (kept out of Tailwind classes so tailwind-merge doesn't drop bg-card) */
 :root { color-scheme: light; }
 .dark { color-scheme: dark; }
+
+/* Grid items default to min-width:auto, so a chart or a long line could push a
+   column (and the whole page) wider than a phone screen. Let them shrink. */
+@layer base {
+  .grid > *,
+  .grid > .contents > * {
+    min-width: 0;
+  }
+}

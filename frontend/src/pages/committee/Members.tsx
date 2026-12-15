@@ -153,8 +153,9 @@ function MemberList({
                     <p className="truncate text-xs text-muted-foreground">
                       {m.user?.email ?? '—'} · joined {formatDate(m.created_at)}
                     </p>
+                    <span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold sm:hidden', ROLE_STYLES[m.role_code])}>{ROLE_LABEL[m.role_code]}</span>
                   </div>
-                  <motion.span key={m.role_code} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={cn('rounded-full px-2.5 py-1 text-xs font-semibold', ROLE_STYLES[m.role_code])}>
+                  <motion.span key={m.role_code} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={cn('hidden rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-block', ROLE_STYLES[m.role_code])}>
                     {ROLE_LABEL[m.role_code]}
                   </motion.span>
                   {canManage && !isMe && (

@@ -93,7 +93,7 @@ export default function AuctionDetails() {
           </motion.div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Winner</p>
-            <p className="truncate text-xl font-bold">{a.winning_bid.bidder_name}</p>
+            <p className="break-words text-xl font-bold leading-tight">{a.winning_bid.bidder_name}</p>
             <p className="text-sm text-muted-foreground">
               {a.status === 'paid' ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}` : 'Payment pending'}
             </p>
@@ -125,13 +125,15 @@ export default function AuctionDetails() {
                     variants={listItem}
                     className={cn('flex items-center gap-3 rounded-xl p-3', b.id === a.winning_bid_id || (i === 0 && a.status === 'open') ? 'bg-amber-500/10' : 'bg-muted/40')}
                   >
-                    <span className="w-6 text-center text-sm font-bold text-muted-foreground">#{i + 1}</span>
-                    <Avatar name={b.bidder_name} className="h-8 w-8" />
+                    <span className="w-6 shrink-0 text-center text-sm font-bold text-muted-foreground">#{i + 1}</span>
+                    <Avatar name={b.bidder_name} className="hidden h-8 w-8 shrink-0 sm:inline-flex" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{b.bidder_name}</p>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="min-w-0 break-words text-sm font-semibold">{b.bidder_name}</p>
+                        <p className="shrink-0 font-bold tabular">{formatINR(b.amount_paise)}</p>
+                      </div>
                       <p className="text-xs text-muted-foreground">{formatDateTime(b.created_at)}</p>
                     </div>
-                    <p className="font-bold tabular">{formatINR(b.amount_paise)}</p>
                     <ContactButtons phone={b.bidder_phone} name={b.bidder_name} vars={auctionVars(a)} template={a.status === 'open' ? 'auction' : 'custom'} size="sm" />
                   </motion.li>
                 ))}

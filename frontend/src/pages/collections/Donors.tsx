@@ -129,13 +129,18 @@ export default function Donors() {
                 <Link to={`/donors/${d.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                 <Avatar name={d.full_name} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{d.full_name}</p>
+                  <p className="line-clamp-2 break-words font-semibold leading-snug">{d.full_name}</p>
                   <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                     {d.area && <MapPin className="h-3 w-3 shrink-0" />}
-                    {d.area ?? d.phone ?? 'No details'}
+                    <span className="truncate">{d.area ?? d.phone ?? 'No details'}</span>
                   </p>
+                  {d.previous_total_paise != null && (
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground tabular" title="Received from this donor last year">
+                      <History className="h-3 w-3 shrink-0" aria-hidden /> Last year {formatINR(d.previous_total_paise)}
+                    </p>
+                  )}
                 </div>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   {d.has_given === false ? (
                     <p className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">Not given yet</p>
                   ) : (
@@ -145,11 +150,6 @@ export default function Donors() {
                         {d.collection_count ?? 0} gift{d.collection_count === 1 ? '' : 's'}
                       </p>
                     </>
-                  )}
-                  {d.previous_total_paise != null && (
-                    <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular" title="Received from this donor last year">
-                      <History className="h-3 w-3" aria-hidden /> Last year {formatINR(d.previous_total_paise)}
-                    </p>
                   )}
                 </div>
                 </Link>
