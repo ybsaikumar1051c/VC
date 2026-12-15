@@ -19,7 +19,8 @@ def _load_dotenv() -> None:
     Existing environment variables win. Silently skipped when the file does
     not exist (e.g. on Cloudflare Workers).
     """
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
+    # backend/.env (this file is backend/src/app/core/config.py)
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), ".env")
     try:
         with open(path, encoding="utf-8") as fh:
             for line in fh:

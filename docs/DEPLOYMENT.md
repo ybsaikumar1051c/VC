@@ -46,9 +46,9 @@ npx wrangler deploy
 If something doesn't work on Workers, run the same app with uvicorn on Render, Railway, Fly.io or a VM:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-local.txt
 ENVIRONMENT=production SUPABASE_URL=… SUPABASE_ANON_KEY=… SUPABASE_SERVICE_ROLE_KEY=… CORS_ORIGINS=https://<site> \
-  uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+  uvicorn app.main:app --app-dir src --host 0.0.0.0 --port 8000 --workers 2
 ```
 
 ## 4. Frontend on Vercel

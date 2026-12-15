@@ -17,6 +17,7 @@ dist/
 __pycache__/
 *.py[cod]
 .venv/
+.venv-worker/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -37,3 +38,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.log
+backend/.venv-workers/
+backend/pylock.toml

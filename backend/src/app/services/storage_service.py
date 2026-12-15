@@ -28,6 +28,8 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 
+from app.core.http import http_client
+
 from app.core.config import Settings
 from app.core.exceptions import AppError, UpstreamError
 
@@ -113,7 +115,7 @@ async def upload_file(
     if context:
         params["context"] = context
     signature = sign(params, creds.api_secret)
-    async with httpx.AsyncClient(timeout=_timeout()) as http:
+    async with http_client(timeout=_timeout()) as http:
         response = await http.post(
             f"{API}/{creds.cloud_name}/{resource_type}/upload",
             data={**{k: str(v) for k, v in params.items()}, "api_key": creds.api_key, "signature": signature},
@@ -166,7 +168,7 @@ def download_url(settings: Settings, key: str, *, expires_in: int = 300) -> str:
 
 async def download_file(settings: Settings, key: str) -> bytes:
     url = download_url(settings, key)
-    async with httpx.AsyncClient(timeout=_timeout(), follow_redirects=True) as http:
+    async with http_client(timeout=_timeout(), follow_redirects=True) as http:
         response = await http.get(url)
     if response.status_code == 404:
         raise AppError("This file is no longer in Cloudinary.", status_code=404, code="not_found")
@@ -181,7 +183,7 @@ async def storage_status(settings: Settings) -> dict:
         return {"configured": False}
     try:
         creds = credentials(settings)
-        async with httpx.AsyncClient(timeout=_timeout()) as http:
+        async with http_client(timeout=_timeout()) as http:
             response = await http.get(f"{API}/{creds.cloud_name}/usage", auth=(creds.api_key, creds.api_secret))
     except (AppError, httpx.HTTPError) as exc:
         return {"configured": True, "connected": False, "error": getattr(exc, "message", str(exc))}

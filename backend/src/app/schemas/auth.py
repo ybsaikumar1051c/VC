@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.permissions import ALL_PERMISSIONS, WILDCARD
 from app.models.festival import Festival
@@ -35,9 +35,16 @@ RoleCode = Literal["admin", "treasurer", "member"]
 
 
 class MemberInvite(BaseModel):
-    email: EmailStr
+    # Plain check instead of EmailStr: email-validator pulls in dnspython,
+    # which is too big for the Cloudflare Worker bundle.
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     full_name: str = Field(min_length=1, max_length=120)
     role_code: RoleCode = "member"
+
+    @field_validator("email")
+    @classmethod
+    def _lower(cls, value: str) -> str:
+        return value.strip().lower()
 
 
 class MemberUpdate(BaseModel):

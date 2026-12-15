@@ -1,20 +1,19 @@
 # Cloudflare Python Worker for the Chanda Book API.
 # Secrets (never commit these) — set once per environment:
-#   npx wrangler secret put SUPABASE_URL
-#   npx wrangler secret put SUPABASE_ANON_KEY
-#   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-#   npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON
-#   npx wrangler secret put GOOGLE_DRIVE_FOLDER_ID
+#   uv run pywrangler secret put SUPABASE_URL
+#   uv run pywrangler secret put SUPABASE_ANON_KEY
+#   uv run pywrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   uv run pywrangler secret put CLOUDINARY_URL
 
-name = "vinayaka-finance-api"
-main = "worker.py"
-compatibility_date = "2025-09-01"
+name = "chanda-book-api"
+main = "src/worker.py"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["python_workers"]
 
 [vars]
 ENVIRONMENT = "production"
 # Comma-separated list of allowed frontend origins
-CORS_ORIGINS = "https://vinayaka-finance.vercel.app"
+CORS_ORIGINS = "https://chanda-book.vercel.app"
 MAX_UPLOAD_BYTES = "10485760"
 
 [observability]

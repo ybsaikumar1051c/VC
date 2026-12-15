@@ -33,9 +33,9 @@ With no API or Supabase settings, the app runs entirely in the browser with samp
    ```bash
    cd backend
    python -m venv .venv && .venv/Scripts/activate   # macOS/Linux: source .venv/bin/activate
-   pip install -r requirements.txt
+   pip install -r requirements-local.txt
    cp .env.example .env                              # fill in Supabase keys
-   uvicorn app.main:app --reload --port 8000         # docs at http://localhost:8000/docs
+   uvicorn app.main:app --app-dir src --reload --port 8000         # docs at http://localhost:8000/docs
    ```
 3. **Frontend**: copy `frontend/.env.example` to `frontend/.env`, set `VITE_DEMO_MODE=false`, `VITE_API_URL`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then run `npm run dev`.
 4. Sign up, then create your festival under **Settings → Festival**. The first user becomes the admin.
