@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { History, MapPin, Plus, UsersRound } from 'lucide-react'
+import { FileSpreadsheet, History, MapPin, Plus, UsersRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
@@ -75,11 +75,20 @@ export default function Donors() {
         title="Donors"
         description="Everyone on this festival's donor list. Open a donor to see every year: Chandha, laddu wins and sponsorships."
         actions={
-          (can('donors.manage') || can('collections.create')) && (
-            <Button onClick={() => setEditing('new')}>
-              <Plus /> Add donor
-            </Button>
-          )
+          <>
+            {can('settings.manage') && (
+              <Button asChild variant="outline">
+                <Link to="/import">
+                  <FileSpreadsheet /> Import from Excel
+                </Link>
+              </Button>
+            )}
+            {(can('donors.manage') || can('collections.create')) && (
+              <Button onClick={() => setEditing('new')}>
+                <Plus /> Add donor
+              </Button>
+            )}
+          </>
         }
       />
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

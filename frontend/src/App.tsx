@@ -42,6 +42,7 @@ const AuditLogs = lazy(() => import('@/pages/audit/AuditLogs'))
 const Profile = lazy(() => import('@/pages/settings/Profile'))
 const FestivalSettings = lazy(() => import('@/pages/settings/FestivalSettings'))
 const GeneralSettings = lazy(() => import('@/pages/settings/GeneralSettings'))
+const ImportData = lazy(() => import('@/pages/import/ImportData'))
 
 function Guard({ children, permission }: { children: ReactNode; permission?: Permission }) {
   return <ProtectedRoute permission={permission}>{children}</ProtectedRoute>
@@ -97,6 +98,7 @@ export default function App() {
             <Route path="committee/permissions" element={<Permissions />} />
 
             <Route path="audit" element={<Guard permission="audit.view"><AuditLogs /></Guard>} />
+            <Route path="import" element={<Guard permission="settings.manage"><ImportData /></Guard>} />
 
             <Route path="settings" element={<Navigate to="/settings/profile" replace />} />
             <Route path="settings/profile" element={<Profile />} />

@@ -32,7 +32,9 @@ export function StorageCard() {
         {DEMO_MODE ? (
           <p className="text-sm text-muted-foreground">Demo mode: files stay in this browser. Add CLOUDINARY_URL on the real server (see docs/DEPLOYMENT.md).</p>
         ) : loading && !data ? (
-          <div className="h-16 animate-pulse rounded-xl bg-muted" />
+          <div className="flex h-16 animate-pulse items-center gap-2 rounded-xl bg-muted px-4 text-sm text-muted-foreground">
+            <RefreshCw className="h-4 w-4 animate-spin" /> Checking Cloudinary…
+          </div>
         ) : error ? (
           <p className="flex items-center gap-2 text-sm text-destructive">
             <AlertTriangle className="h-4 w-4" /> {error}

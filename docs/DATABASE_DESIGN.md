@@ -61,6 +61,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `update_expense` | submitter or `expenses.approve` | edit a bill (jsonb of changed fields); re-approval rules as in 016 |
 | `reopen_expense` | `expenses.approve` (submitter for rejected) | approved / rejected → pending |
 | `reverse_expense_payment` | `transactions.reverse` | paid → reversed via `reverse_transaction` |
+| `import_records` | `settings.manage` | Import Chandha or bill rows from a sheet. Each row goes to its year in the festival's series (missing years are created, inactive, with members and categories, and linked into the chain). Donors are matched by phone, else by name, and created when not found (linked to the same person in the neighbouring years). Chandha is saved received: credit dated on the collection date, plus a receipt. Bills are saved pending. Each row gets a content-based reference (`CH-I…` / `EX-I…`), so importing the same file again skips it. A bad row is skipped and reported. `p_dry_run` runs everything, then rolls it back, without using receipt numbers |
 | `reverse_transaction` | `transactions.reverse` | Opposite entry + source marked reversed |
 | `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
 | `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets, events (dates shifted by the Chavithi date difference) and sponsors (as pledged); closing balance → opening credit |

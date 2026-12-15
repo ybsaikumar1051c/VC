@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient
 
 os.environ.setdefault("SUPABASE_URL", "https://test.supabase.co")
 os.environ.setdefault("SUPABASE_ANON_KEY", "anon")
+# Tests never use real storage keys from backend/.env (loaded with setdefault, so this wins).
+os.environ["CLOUDINARY_URL"] = ""
 
 from app.core import security  # noqa: E402
 from app.core.exceptions import AuthenticationError, ConflictError  # noqa: E402

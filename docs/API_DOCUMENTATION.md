@@ -84,6 +84,14 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | POST | `/expenses/categories` | `{ name, color, budget_paise? }` | `settings.manage` or `expenses.approve` |
 | PATCH | `/expenses/categories/{id}` | Any category field | same |
 
+### Imports (Excel / CSV)
+Body for both: `{"kind": "chandha" | "expense", "rows": [{"line": 4, "name": "Ravi", "phone": "98480 12345", "area": "...", "amount": "₹1,116", "year": "2023", "date": "14-09-2023", "payment_mode": "PhonePe", "notes": "..."}]}`. For bills, use `title`, `category` and `vendor` instead of `name`, `phone` and `area`. Cells are text, and the server reads them: amounts like `1,00,000/-`, dates as DD-MM-YYYY or ISO, payment modes like PhonePe/GPay (UPI) and NEFT (bank transfer). The limit is 2000 rows.
+
+| Method | Path | Notes | Permission |
+|---|---|---|---|
+| POST | `/imports/preview` | Row-by-row result (`ok` / `duplicate` / `error` with a message, the year, new or known donor) plus a summary. Nothing is saved | `settings.manage` |
+| POST | `/imports` | Saves the rows. Chandha is saved as Collected with receipts, bills as pending. Missing years are created. Rows already imported are skipped | `settings.manage` |
+
 ### Uploads
 | POST | `/uploads` | multipart: `file`, `entity_type` (expense/collection/auction/festival), `entity_id` | JPG, PNG, WEBP, HEIC or PDF, ≤ 10 MB. Photos are shrunk in the browser first. Stored privately in Cloudinary and recorded in `file_attachments`. |
 |---|---|---|---|

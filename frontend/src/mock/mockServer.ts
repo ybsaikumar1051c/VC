@@ -1339,6 +1339,204 @@ function handle(method: string, url: string, headers: Record<string, string>, bo
   return fail(404, 'not_found', `No route for ${method} ${path}`)
 }
 
+// imports ------------------------------------------------------------
+// Mirrors import_service.py (reading cells) + import_records (017).
+const MODE_WORDS: Record<string, string> = {
+  cash: 'cash', hand: 'cash', upi: 'upi', phonepe: 'upi', 'phone pe': 'upi', gpay: 'upi', 'g pay': 'upi', 'google pay': 'upi',
+  paytm: 'upi', online: 'upi', bank: 'bank_transfer', 'bank transfer': 'bank_transfer', transfer: 'bank_transfer', neft: 'bank_transfer',
+  imps: 'bank_transfer', rtgs: 'bank_transfer', cheque: 'cheque', check: 'cheque', chq: 'cheque',
+}
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const cellText = (v: unknown) => (v == null ? null : String(v).replace(/\s+/g, ' ').trim() || null)
+function cellAmount(v: unknown): number {
+  const t = cellText(v)
+  if (!t) throw new Error('Amount is missing')
+  const n = Number(t.replace(/₹|rs\.?|inr|\/-|rupees?/gi, '').replace(/[, ]/g, '').replace(/\.$/, ''))
+  if (!Number.isFinite(n)) throw new Error(`Amount '${t}' is not a number`)
+  const paise = Math.round(n * 100)
+  if (paise <= 0) throw new Error('Amount must be more than zero')
+  return paise
+}
+function cellDate(v: unknown): string | null {
+  const t = cellText(v)?.split('T')[0]
+  if (!t) return null
+  let y = 0, m = 0, d = 0, r: RegExpMatchArray | null
+  if ((r = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))) [y, m, d] = [+r[1], +r[2], +r[3]]
+  else if ((r = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/))) [d, m, y] = [+r[1], +r[2], +r[3] < 100 ? +r[3] + 2000 : +r[3]]
+  else if ((r = t.match(/^(\d{1,2})[- ]([A-Za-z]{3})[A-Za-z]*,?[- ](\d{4})$/)) && MONTHS.includes(r[2].toLowerCase()))
+    [d, m, y] = [+r[1], MONTHS.indexOf(r[2].toLowerCase()) + 1, +r[3]]
+  else throw new Error(`Date '${t}' is not understood: use DD-MM-YYYY`)
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  if (new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) !== iso) throw new Error(`Date '${t}' is not a real date`)
+  return iso
+}
+function cellYear(v: unknown): number | null {
+  if (v == null || v === '') return null
+  const r = String(v).match(/(19|20)\d{2}/)
+  if (!r) throw new Error(`Year '${v}' is not a year`)
+  return +r[0]
+}
+function cellMode(v: unknown): string | null {
+  const t = cellText(v)
+  if (!t) return null
+  const k = t.toLowerCase().replace(/-/g, ' ')
+  const hit = MODE_WORDS[k] ?? Object.entries(MODE_WORDS).find(([w]) => w.length > 2 && k.includes(w))?.[1]
+  if (!hit) throw new Error(`Payment mode '${t}' is not understood: use Cash, UPI, Bank transfer or Cheque`)
+  return hit
+}
+function cellPhone(v: unknown): [string | null, string | null] {
+  const t = cellText(typeof v === 'number' ? String(Math.trunc(v)) : v)
+  if (!t) return [null, null]
+  let digits = t.replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2)
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+  return digits.length >= 6 && digits.length <= 15 ? [digits, null] : [null, `Phone '${t}' ignored: not a valid number`]
+}
+const last10 = (p: string | null) => (p ? p.replace(/\D/g, '').slice(-10) : null)
+function findDonor(fid: string | null | undefined, name: string, phone: string | null) {
+  if (!fid) return undefined
+  const list = db.donors.filter((d) => d.festival_id === fid).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+  return (phone ? list.find((d) => d.phone && last10(d.phone) === last10(phone)) : undefined) ??
+    list.find((d) => d.full_name.trim().toLowerCase() === name.trim().toLowerCase() && (!phone || !d.phone))
+}
+function festivalForYear(cur: Row, year: number, created: Row[]) {
+  const series = cur.series_id ?? cur.id
+  const found = db.festivals.filter((f) => (f.series_id ?? f.id) === series && f.year === year).sort((a, b) => a.start_date.localeCompare(b.start_date))[0]
+  if (found) return found
+  const shift = (d: string | null) => (d ? `${year}${d.slice(4)}` : null)
+  const name = /\b(19|20)\d{2}\b/.test(cur.name) ? cur.name.replace(/\b(19|20)\d{2}\b/, String(year)) : `${cur.name} ${year}`
+  const id = ops.createFestival({ name, year, start_date: shift(cur.start_date), end_date: shift(cur.end_date), festival_date: shift(cur.festival_date),
+    location: cur.location, opening_balance_paise: 0, make_active: false })
+  const f = db.festivals.find((x) => x.id === id)!
+  const inSeries = db.festivals.filter((x) => (x.series_id ?? x.id) === series && x.id !== id)
+  const prev = inSeries.filter((x) => x.year < year).sort((a, b) => b.year - a.year)[0]
+  const next = inSeries.filter((x) => x.year > year).sort((a, b) => a.year - b.year)[0]
+  f.series_id = series
+  f.previous_festival_id = prev?.id ?? null
+  if (next) next.previous_festival_id = id
+  for (const m of db.members.filter((x) => x.festival_id === cur.id && x.is_active && x.user_id !== actor))
+    insert('members', 'festival_members', { id: uid(), festival_id: id, user_id: m.user_id, role_code: m.role_code, is_active: true, created_at: now() })
+  created.push({ year, name })
+  return f
+}
+function importRows(fid: string, kind: 'chandha' | 'expense', rows: Row[]) {
+  need(['chandha', 'expense'].includes(kind), 'Import type must be chandha or expense')
+  need(Array.isArray(rows) && rows.length > 0 && rows.length <= 2000, 'Send 1 to 2000 rows')
+  const cur = db.festivals.find((f) => f.id === fid)!
+  const todayIso = today()
+  const maxYear = Math.max(+todayIso.slice(0, 4), cur.year)
+  const created: Row[] = []
+  const seen = new Map<string, number>()
+  const out: Row[] = []
+  for (const raw of rows) {
+    const line = raw.line
+    try {
+      const amount = cellAmount(raw.amount)
+      const date = cellDate(raw.date)
+      if (date && date > todayIso) throw new Error(`Date ${date.split('-').reverse().join('-')} is in the future`)
+      const year = cellYear(raw.year) ?? (date ? +date.slice(0, 4) : cur.year)
+      if (year < 2000 || year > maxYear) throw new Error(`Year ${year} is not valid (must be ${maxYear} or earlier)`)
+      const mode = cellMode(raw.payment_mode)
+      const notes = cellText(raw.notes)
+      const name = kind === 'chandha' ? cellText(raw.name) : cellText(raw.title) ?? cellText(raw.name)
+      if (!name || (kind === 'expense' && name.length < 2)) throw new Error(kind === 'chandha' ? 'Donor name is missing' : 'Bill title is missing')
+      const before = created.length
+      const f = festivalForYear(cur, year, created)
+      const festivalNew = created.length > before || created.some((c) => c.year === year)
+      const on = date ?? [f.festival_date ?? f.start_date, todayIso].sort()[0]
+      if (kind === 'chandha') {
+        const [phone, warning] = cellPhone(raw.phone)
+        const key = `${f.id}|${last10(phone) ?? name.toLowerCase()}|${amount}|${date ?? '-'}`
+        const occ = (seen.get(key) ?? 0) + 1
+        seen.set(key, occ)
+        const reference = refFrom('CH-I', `${key}|${occ}`)
+        if (db.collections.some((c) => c.reference === reference)) {
+          out.push({ line, status: 'duplicate', year, festival: f.name, name, amount_paise: amount, message: 'Already imported earlier' })
+          continue
+        }
+        let donor = findDonor(f.id, name, phone)
+        const isNew = !donor
+        let linked = false
+        if (!donor) {
+          const prev = findDonor(f.previous_festival_id, name, phone)
+          const donorId = ops.addDonor(f.id, { full_name: name, phone, area: cellText(raw.area), previous_donor_id: prev?.id ?? null })
+          donor = db.donors.find((d) => d.id === donorId)!
+          const nextF = db.festivals.find((x) => x.previous_festival_id === f.id)
+          const nextD = findDonor(nextF?.id, name, phone)
+          if (nextD && !nextD.previous_donor_id) nextD.previous_donor_id = donor.id
+          linked = !!prev
+        } else if (!donor.phone && phone) donor.phone = phone
+        const id = ops.addCollection(f.id, donor.id, amount, mode ?? 'cash', undefined, undefined, { reference, collected_on: on, notes: notes ?? 'Imported from file' })
+        const c = db.collections.find((x) => x.id === id)!
+        Object.assign(c, { status: 'received', verified_by: actor, verified_at: now() })
+        const tx = postLedger(f.id, 'credit', amount, 'collection', id, `COL:${id}`, `Chandha from ${name}`, c.payment_mode)
+        tx.transaction_date = on
+        issueReceipt(f.id, 'collection', id, name, amount, c.payment_mode)
+        out.push({ line, status: 'ok', year, festival: f.name, festival_new: festivalNew, name, phone, donor: isNew ? 'new' : 'existing',
+          linked_previous: isNew && linked, amount_paise: amount, date: on, reference, id,
+          message: [occ > 1 ? 'Same donor, amount and date as an earlier row: check it is not typed twice' : null, warning].filter(Boolean).join('; ') || null })
+      } else {
+        const vendor = cellText(raw.vendor)
+        const key = `${f.id}|${name.toLowerCase()}|${amount}|${date ?? '-'}|${(vendor ?? '').toLowerCase()}`
+        const occ = (seen.get(key) ?? 0) + 1
+        seen.set(key, occ)
+        const reference = refFrom('EX-I', `${key}|${occ}`)
+        if (db.expenses.some((e) => e.reference === reference)) {
+          out.push({ line, status: 'duplicate', year, festival: f.name, name, amount_paise: amount, message: 'Already imported earlier' })
+          continue
+        }
+        const wanted = cellText(raw.category)
+        const cats = db.categories.filter((c) => c.festival_id === f.id)
+        let cat = wanted ? cats.find((c) => c.name.toLowerCase() === wanted.toLowerCase()) : cats.find((c) => c.name === 'Miscellaneous') ?? cats[0]
+        let catNew = false
+        if (!cat) {
+          const n = wanted ?? 'Miscellaneous'
+          if (n.length < 2 || n.length > 60) throw new Error('Category name must be 2 to 60 letters')
+          cat = { id: uid(), festival_id: f.id, name: n, color: '#64748b', budget_paise: null, created_at: now() }
+          db.categories.push(cat)
+          catNew = true
+        }
+        const id = ops.addExpense(f.id, { category_id: cat.id, title: name.slice(0, 160), vendor, description: notes ?? 'Imported from file', amount_paise: amount, date: on },
+          undefined, undefined, { reference })
+        if (mode) db.expenses.find((e) => e.id === id)!.payment_mode = mode
+        out.push({ line, status: 'ok', year, festival: f.name, festival_new: festivalNew, name, category: cat.name, category_new: catNew,
+          amount_paise: amount, date: on, reference, id, message: occ > 1 ? 'Same bill, amount and date as an earlier row: check it is not typed twice' : null })
+      }
+    } catch (e) {
+      if (e instanceof ApiFail && e.status === 403) throw e
+      out.push({ line, status: 'error', message: (e as Error).message, name: cellText(raw.name) ?? cellText(raw.title) })
+    }
+  }
+  out.sort((a, b) => a.line - b.line)
+  const ok = out.filter((r) => r.status === 'ok')
+  const years: Record<string, { count: number; amount_paise: number }> = {}
+  for (const r of ok) {
+    const y = (years[r.year] ??= { count: 0, amount_paise: 0 })
+    y.count += 1
+    y.amount_paise += r.amount_paise
+  }
+  const summary: Row = {
+    total: out.length, ok: ok.length, duplicate: out.filter((r) => r.status === 'duplicate').length, error: out.filter((r) => r.status === 'error').length,
+    amount_paise: ok.reduce((s, r) => s + r.amount_paise, 0), years,
+  }
+  if (kind === 'chandha') {
+    summary.donors_new = new Set(ok.filter((r) => r.donor === 'new').map((r) => `${r.year}|${r.phone ?? r.name.toLowerCase()}`)).size
+    summary.donors_existing = ok.filter((r) => r.donor === 'existing').length
+  } else summary.categories_new = [...new Set(ok.filter((r) => r.category_new).map((r) => r.category))].sort()
+  return { kind, rows: out, festivals_created: created, summary }
+}
+route('POST', '/imports/preview', ({ fid, body }) => {
+  const snapshot = JSON.stringify(db)
+  try {
+    const result = importRows(fid, body.kind, body.rows)
+    result.rows.forEach((r) => delete r.id)
+    return { ...result, dry_run: true }
+  } finally {
+    db = JSON.parse(snapshot) // preview: nothing is kept
+  }
+}, { perm: 'settings.manage' })
+route('POST', '/imports', ({ fid, body }) => ({ ...importRows(fid, body.kind, body.rows), dry_run: false }), { perm: 'settings.manage' })
+
 async function readBody(data: unknown): Promise<any> {
   if (data instanceof FormData) {
     const file = data.get('file') as File | null

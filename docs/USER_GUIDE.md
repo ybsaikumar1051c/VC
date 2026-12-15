@@ -88,6 +88,22 @@ Add the pratishtapana, laddu auction, cultural nights, procession and committee 
 
 Record who sponsors the idol, annadanam, lighting or flowers, in cash or in kind. Mark each one **fulfilled** when done. Next year, everyone is carried over as **To confirm**. Cash from a sponsor is recorded as Chandha (the **Record as Chandha** button does this), so the ledger stays the single record of money.
 
+## Import from Excel
+
+Use this to bring old registers into the app: **Manage → Import from Excel** (admins), or the button on the Donors page.
+
+1. Choose **Chandha (donors)** or **Bills (expenses)**. **Sample file** gives a sheet with the right columns.
+2. Choose the Excel (.xlsx) or CSV file. The app finds the header row, even under a title, and guesses which column is Name, Phone, Amount, Year and so on. Telugu headers like పేరు work too. Check each field and change it if the guess is wrong. If the sheet has no Year column, pick the year for rows without a date.
+3. Press **Check rows**. Nothing is saved yet. You see every row: **New donor**, **Known donor**, **Already imported**, or **Problem** with the reason (for example, "Amount 'abc' is not a number"). A "Total" line at the bottom is ignored.
+4. Press **Import**.
+
+How it works:
+- **Which year:** the Year column, else the year of the Date, else the year you picked. A year that is not in the app yet (for example 2023) is created automatically, not active, and linked to the other years.
+- **Same donor:** the app looks for the same donor in that year by phone, or by name when there is no phone. A donor who is not found is created with name and phone, and linked to the same person in the year before, so the donor's history shows every year.
+- **Chandha** is saved as **Collected**, with a receipt, and counted in that year's balance on its date. **Bills** wait for approval as usual.
+- **Same file twice:** importing a file again skips the rows already imported, so you can fix the problem rows in the file and import it again.
+- **Mistakes:** cancel the Chandha or edit the bill as usual. The ledger keeps the reversal.
+
 ## Reports
 
 - **Collection report**: received and pending amounts, totals by payment mode and area, top donors, auction results.

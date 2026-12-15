@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   CalendarDays,
+  FileSpreadsheet,
   Gavel,
   HandCoins,
   Handshake,
@@ -35,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   { to: '/events', label: 'Events & reminders', icon: CalendarDays, section: 'manage' },
   { to: '/reports', label: 'Reports', icon: BarChart3, section: 'manage' },
+  { to: '/import', label: 'Import from Excel', icon: FileSpreadsheet, permission: 'settings.manage', section: 'manage' },
   { to: '/committee', label: 'Committee', icon: Users, section: 'manage' },
   { to: '/audit', label: 'Audit log', icon: ScrollText, permission: 'audit.view', section: 'manage' },
   { to: '/settings', label: 'Settings', icon: Settings, section: 'manage' },
