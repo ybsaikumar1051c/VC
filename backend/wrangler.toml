@@ -1,4 +1,4 @@
-# Cloudflare Python Worker for the Chanda Book API.
+# Cloudflare Python Worker for the Chanda Book API (deployed by .github/workflows/deploy-api.yml on push to main).
 # Secrets (never commit these) — set once per environment:
 #   uv run pywrangler secret put SUPABASE_URL
 #   uv run pywrangler secret put SUPABASE_ANON_KEY
