@@ -9,6 +9,8 @@ type Dict = Record<string, string | null>
 const ATTRS = ['placeholder', 'aria-label', 'title', 'alt']
 const SKIP = 'input,textarea,select,script,style,code,pre,[contenteditable],[data-no-translate]'
 const NUM = /₹\s?-?[\d,]+(?:\.\d+)?(?:K|L|Cr)?|-?\d[\d,]*(?:\.\d+)?/g
+const TOKEN = String.raw`(?:₹\s?-?[\d,]+(?:\.\d+)?(?:K|L|Cr)?|-?\d[\d,]*(?:\.\d+)?|[\u0C00-\u0C7F]+)`
+const RUN = new RegExp(`${TOKEN}(?:[\\s,:]+${TOKEN})*`, 'g')
 
 let exact = new Map<string, string>()
 let patterns: { re: RegExp; out: string }[] = []
@@ -64,6 +66,12 @@ export function translateText(text: string): string | null {
     const nums: string[] = []
     const key = core.replace(NUM, (m) => `{${nums.push(m) - 1}}`)
     if (nums.length && exact.has(key)) out = exact.get(key)!.replace(/\{(\d+)\}/g, (_, i: string) => nums[+i] ?? '')
+  }
+  if (out == null) {
+    // Numbers next to text that is already Telugu (a date like "12 డిసెం 2026") count as one value.
+    const vals: string[] = []
+    const key = core.replace(RUN, (m) => `{${vals.push(m) - 1}}`)
+    if (vals.length && exact.has(key)) out = exact.get(key)!.replace(/\{(\d+)\}/g, (_, i: string) => vals[+i] ?? '')
   }
   if (out == null) {
     for (const p of patterns) {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Ban, Crown, Download, Radio, Wallet } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { ArrowRight, Ban, CalendarClock, Crown, Download, Radio, Undo2, Wallet } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -22,6 +22,7 @@ import { downloadReceipt } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { auctionService } from '@/services/auctionService'
+import type { Auction } from '@/types/auction'
 import type { PaymentMode } from '@/types/user'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate, formatDateTime } from '@/utils/date'
@@ -31,7 +32,10 @@ import { auctionVars } from '@/lib/messageVars'
 
 export default function AuctionDetails() {
   const { id = '' } = useParams()
-  const { can, festival } = useAuth()
+  const { can, festival, selectFestival } = useAuth()
+  const navigate = useNavigate()
+  const [carryOpen, setCarryOpen] = useState(false)
+  const [undoOpen, setUndoOpen] = useState(false)
   const { data: a, loading, error, reload } = useFetch(() => auctionService.get(id), [id])
   const [payOpen, setPayOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -69,6 +73,16 @@ export default function AuctionDetails() {
                 </Link>
               </Button>
             )}
+            {a.status === 'closed' && can('auctions.manage') && (
+              <Button variant="outline" onClick={() => setCarryOpen(true)}>
+                <CalendarClock /> Pay next year
+              </Button>
+            )}
+            {a.status === 'carried_forward' && can('auctions.manage') && (!a.carried_to || a.carried_to.status === 'closed') && (
+              <Button variant="ghost" onClick={() => setUndoOpen(true)}>
+                <Undo2 /> Undo
+              </Button>
+            )}
             {a.status === 'closed' && can('collections.verify') && (
               <Button variant="success" onClick={() => setPayOpen(true)}>
                 <Wallet /> Record payment
@@ -82,7 +96,7 @@ export default function AuctionDetails() {
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="relative flex items-center gap-4 overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-r from-amber-100 to-orange-100 p-5 dark:from-amber-950/40 dark:to-orange-950/40"
+          className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-r from-amber-100 to-orange-100 p-5 dark:from-amber-950/40 dark:to-orange-950/40"
         >
           <motion.div
             animate={{ rotate: [0, -10, 10, 0], y: [0, -3, 0] }}
@@ -95,10 +109,14 @@ export default function AuctionDetails() {
             <p className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Winner</p>
             <p className="break-words text-xl font-bold leading-tight">{a.winning_bid.bidder_name}</p>
             <p className="text-sm text-muted-foreground">
-              {a.status === 'paid' ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}` : 'Payment pending'}
+              {a.status === 'paid'
+                ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}`
+                : a.status === 'carried_forward'
+                  ? `Pays next year with ${a.carry_interest_pct ?? 0}% interest`
+                  : 'Payment pending'}
             </p>
           </div>
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-col sm:items-end">
             <p className="text-2xl font-extrabold tabular">{formatINR(a.winning_bid.amount_paise)}</p>
             <ContactButtons
               phone={a.winning_bid.bidder_phone}
@@ -109,6 +127,16 @@ export default function AuctionDetails() {
             />
           </div>
         </motion.div>
+      )}
+
+      {(a.carried_from || a.status === 'carried_forward') && (
+        <CarryPanel
+          a={a}
+          onOpen={(fid, auctionId) => {
+            selectFestival(fid)
+            navigate(`/auction/${auctionId}`)
+          }}
+        />
       )}
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -155,6 +183,7 @@ export default function AuctionDetails() {
                   a.status === 'cancelled'
                     ? { label: 'Cancelled', done: true, tone: 'bad' }
                     : { label: 'Bidding closed, winner declared', done: !!a.winning_bid_id },
+                  ...(a.status === 'carried_forward' ? [{ label: `Carried to next year with ${a.carry_interest_pct ?? 0}% interest`, done: true }] : []),
                   { label: 'Payment received & posted to ledger', at: a.paid_at ? formatDateTime(a.paid_at) : undefined, done: ['paid', 'reversed'].includes(a.status) },
                   ...(a.status === 'reversed' ? [{ label: 'Payment reversed', done: true, tone: 'bad' as const }] : []),
                 ]}
@@ -184,6 +213,36 @@ export default function AuctionDetails() {
           celebrate()
           toast.success('Payment recorded — credit posted and receipt issued')
           notifyDataChanged()
+        }}
+      />
+      {a.winning_bid && (
+        <CarryForwardDialog
+          open={carryOpen}
+          onOpenChange={setCarryOpen}
+          amount={a.winning_bid.amount_paise}
+          name={a.winning_bid.bidder_name}
+          onCarry={async (pct) => {
+            const r = await auctionService.carryForward(a.id, pct)
+            toast.success(r.carried_to ? `Added to ${r.carried_to.festival_name ?? 'next year'} as unpaid` : 'Carried forward — it will be added to next year when you start it')
+            notifyDataChanged()
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={undoOpen}
+        onOpenChange={setUndoOpen}
+        title="Undo pay next year?"
+        description={a.carried_to ? `The unpaid laddu in ${a.carried_to.festival_name ?? 'next year'} is cancelled and this one is awaiting payment again.` : 'This laddu is awaiting payment again.'}
+        confirmLabel="Undo"
+        onConfirm={async () => {
+          try {
+            await auctionService.undoCarryForward(a.id)
+            toast.success('Undone — awaiting payment again')
+            notifyDataChanged()
+          } catch (e) {
+            toast.error(errorMessage(e))
+            throw e
+          }
         }}
       />
       <ConfirmDialog
@@ -283,6 +342,113 @@ export function PaymentDialog({
         )}
         <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">
           This posts one entry to the ledger. It can't be edited later — mistakes are corrected with a reversal entry.
+        </p>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Where a carried laddu came from, or where it went. */
+function CarryPanel({ a, onOpen }: { a: Auction; onOpen: (festivalId: string, auctionId: string) => void }) {
+  const from = a.carried_from
+  const to = a.carried_to
+  return (
+    <Card className="border-sky-300/50 bg-sky-50/60 dark:border-sky-800/50 dark:bg-sky-950/20">
+      <CardContent className="flex flex-wrap items-center gap-3 p-4">
+        <CalendarClock className="h-5 w-5 shrink-0 text-sky-600" />
+        <div className="min-w-0 flex-1 text-sm">
+          {from ? (
+            <>
+              <p className="font-semibold">{`Carried forward from ${from.festival_name ?? from.year}`}</p>
+              <p className="text-muted-foreground">
+                {`Bid ${formatINR(a.carried_principal_paise ?? 0)} + interest ${formatINR(a.carried_interest_paise ?? 0)} = ${formatINR(a.winning_bid?.amount_paise ?? 0)}`}
+              </p>
+            </>
+          ) : to ? (
+            <>
+              <p className="font-semibold">{`Moved to ${to.festival_name ?? to.year} with ${a.carry_interest_pct ?? 0}% interest`}</p>
+              <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                <span>{`Due there: ${formatINR(to.amount_paise ?? 0)}`}</span> <StatusBadge status={to.status} />
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">{`Pays next year with ${a.carry_interest_pct ?? 0}% interest`}</p>
+              <p className="text-muted-foreground">Next year&apos;s festival isn&apos;t created yet. The laddu is added there, unpaid, as soon as you start next year.</p>
+            </>
+          )}
+        </div>
+        {(from || to) && (
+          <Button size="sm" variant="outline" onClick={() => onOpen((from ?? to)!.festival_id, (from ?? to)!.id)}>
+            {`Open ${(from ?? to)!.year ?? ''}`} <ArrowRight />
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** "Pay next year" with an interest rate the committee chooses. */
+function CarryForwardDialog({
+  open,
+  onOpenChange,
+  amount,
+  name,
+  onCarry,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  amount: number
+  name: string
+  onCarry: (pct: number) => Promise<void>
+}) {
+  const [pct, setPct] = useState('10')
+  const [busy, setBusy] = useState(false)
+  const n = Number(pct)
+  const valid = pct.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100
+  const interest = valid ? Math.round((amount * n) / 100) : 0
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !busy && onOpenChange(o)}
+      title="Pay next year"
+      description={`${name} will pay ${formatINR(amount)} next year, with interest.`}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            loading={busy}
+            disabled={!valid}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await onCarry(Math.round(n * 100) / 100)
+                onOpenChange(false)
+              } catch (e) {
+                toast.error(errorMessage(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <CalendarClock /> Carry forward
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Interest for one year (%)" htmlFor="carry-pct" error={valid ? undefined : 'Enter 0 to 100'} hint="0 for no interest">
+          <Input id="carry-pct" type="number" inputMode="decimal" min={0} max={100} step="0.5" value={pct} onChange={(e) => setPct(e.target.value)} />
+        </Field>
+        <div className="space-y-1.5 rounded-xl bg-muted/50 p-3 text-sm">
+          <p className="flex justify-between"><span className="text-muted-foreground">Winning bid</span><span className="tabular">{formatINR(amount)}</span></p>
+          <p className="flex justify-between"><span className="text-muted-foreground">Interest</span><span className="tabular">{formatINR(interest)}</span></p>
+          <p className="flex justify-between border-t pt-1.5 font-semibold"><span>Due next year</span><span className="tabular">{formatINR(amount + interest)}</span></p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          It shows in next year&apos;s Laddu auction as awaiting payment, and the money counts in the year it is paid. Not paid next year either? Carry it forward again: interest is then added on the new total.
         </p>
       </div>
     </Dialog>

@@ -25,6 +25,7 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `020_whatsapp_api.sql` | Automatic WhatsApp sending (Business Cloud API): template mapping, message log, delivery-report function. Removed again by 021 |
 | `021_remove_whatsapp_api.sql` | Removes everything 020 added (the app uses free click-to-chat only) |
 | `022_opening_balance_toggle.sql` | Carry-forward is a switch: `remove_opening_balance` reverses the opening entry, `carry_forward_balance` can post it again |
+| `023_auction_carry_forward.sql` | Laddu winner pays next year with interest (repeatable): `carry_forward_auction`, `undo_carry_forward`, next-year copy on start/link |
 | `018_import_known_donor.sql` | Import: a donor found by phone gets the Chandha under the name already saved (receipt too); preview shows `matched_by` / `saved_as` |
 
 ## Apply

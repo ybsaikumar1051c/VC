@@ -33,6 +33,7 @@ If a Chandha was wrong, set it to **Cancelled** or correct the amount from the l
 2. The **live screen** shows the current highest bid in large type, which works well on a projector. Start typing the bidder's name: matching donors appear, and picking one links the bid to that donor so a win shows on their profile. For someone who isn't a donor, just type the name and press Enter. Then enter the amount, or use +₹500 / +₹1,000 for quick raises. A bid must be higher than the current highest.
 3. Tap **Close auction** to declare the winner.
 4. When the winner pays, the treasurer taps **Record payment**. A receipt is issued and the amount enters the ledger.
+5. Winner will pay later? Tap **Pay next year** and choose the interest for one year (0% for none). The laddu shows in next year's festival as **Awaiting payment** for bid + interest; if next year isn't started yet, it is added the moment you start it. Next year, tap **Record payment** as usual, and the money counts as that year's income. Still not paid? Tap **Pay next year** again: the interest is added on the new total, and it moves on another year. **Undo** works while next year's laddu is still unpaid.
 
 ## Expenses
 

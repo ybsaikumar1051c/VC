@@ -7,7 +7,7 @@ from typing import Any
 from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auction import AuctionCreate, AuctionPayment, BidCreate
+from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, BidCreate
 from app.schemas.common import Page
 from app.services._query import page_of
 from app.utils.dates import today_ist
@@ -46,7 +46,8 @@ async def list_winners(db: SupabaseClient, ctx: FestivalContext) -> list[dict[st
         ctx.token,
         {
             "festival_id": f"eq.{ctx.festival_id}",
-            "status": "in.(closed,paid)",
+            "status": "in.(closed,paid,carried_forward)",
+            "carried_from_auction_id": "is.null",
             "select": AUCTION_SELECT,
             "order": "auction_date.desc",
         },
@@ -71,7 +72,29 @@ async def get_auction(db: SupabaseClient, ctx: FestivalContext, auction_id: str)
     row["receipt"] = await db.select_one(
         "receipts", ctx.token, {"source_type": "eq.auction", "source_id": f"eq.{auction_id}", "select": "*"}
     )
+    row["carried_from"] = await _carry_ref(db, ctx, {"id": f"eq.{row['carried_from_auction_id']}"}) if row.get("carried_from_auction_id") else None
+    row["carried_to"] = await _carry_ref(db, ctx, {"carried_from_auction_id": f"eq.{auction_id}"})
     return row
+
+
+async def _carry_ref(db: SupabaseClient, ctx: FestivalContext, where: dict[str, str]) -> dict[str, Any] | None:
+    """The other year's end of a carried laddu (it lives in another festival)."""
+    a = await db.select_one(
+        "auctions",
+        ctx.token,
+        {**where, "select": "id,status,festival_id,festival:festivals(name,year),winning_bid:auction_bids!auctions_winning_bid_fk(amount_paise)"},
+    )
+    if not a:
+        return None
+    f = a.get("festival") or {}
+    return {
+        "id": a["id"],
+        "status": a["status"],
+        "festival_id": a["festival_id"],
+        "festival_name": f.get("name"),
+        "year": f.get("year"),
+        "amount_paise": (a.get("winning_bid") or {}).get("amount_paise"),
+    }
 
 
 async def create_auction(db: SupabaseClient, ctx: FestivalContext, payload: AuctionCreate, idempotency_key: str | None) -> dict[str, Any]:
@@ -143,4 +166,16 @@ async def record_payment(db: SupabaseClient, ctx: FestivalContext, auction_id: s
         ctx.token,
         {"p_auction": auction_id, "p_payment_mode": payload.payment_mode, "p_payment_reference": payload.payment_reference},
     )
+    return await get_auction(db, ctx, auction_id)
+
+
+async def carry_forward(db: SupabaseClient, ctx: FestivalContext, auction_id: str, payload: AuctionCarryForward) -> dict[str, Any]:
+    validate_uuid(auction_id)
+    await db.rpc("carry_forward_auction", ctx.token, {"p_auction": auction_id, "p_interest_pct": payload.interest_pct})
+    return await get_auction(db, ctx, auction_id)
+
+
+async def undo_carry_forward(db: SupabaseClient, ctx: FestivalContext, auction_id: str) -> dict[str, Any]:
+    validate_uuid(auction_id)
+    await db.rpc("undo_carry_forward", ctx.token, {"p_auction": auction_id})
     return await get_auction(db, ctx, auction_id)

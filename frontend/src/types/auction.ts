@@ -1,7 +1,17 @@
 import type { PaymentMode } from './user'
 import type { Receipt } from './transaction'
 
-export type AuctionStatus = 'open' | 'closed' | 'paid' | 'cancelled' | 'reversed'
+export type AuctionStatus = 'open' | 'closed' | 'paid' | 'cancelled' | 'reversed' | 'carried_forward'
+
+/** The other year's end of a laddu carried forward to the next festival. */
+export interface CarryRef {
+  id: string
+  status: AuctionStatus
+  festival_id: string
+  festival_name: string | null
+  year: number | null
+  amount_paise: number | null
+}
 
 export interface AuctionBid {
   id: string
@@ -34,6 +44,13 @@ export interface Auction {
   highest_bid_paise?: number | null
   highest_bidder?: string | null
   receipt?: Receipt | null
+  /** Interest chosen when this laddu was carried to next year. */
+  carry_interest_pct?: number | null
+  carried_from_auction_id?: string | null
+  carried_principal_paise?: number | null
+  carried_interest_paise?: number | null
+  carried_from?: CarryRef | null
+  carried_to?: CarryRef | null
 }
 
 export interface AuctionInput {

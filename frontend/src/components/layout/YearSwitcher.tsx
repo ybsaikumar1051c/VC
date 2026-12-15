@@ -195,7 +195,7 @@ export function YearBanner() {
       </span>
       {active && (
         <button onClick={() => selectFestival(active.id)} className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground transition hover:opacity-90">
-          Go to {active.year}
+          {`Go to ${active.year}`}
         </button>
       )}
     </motion.div>

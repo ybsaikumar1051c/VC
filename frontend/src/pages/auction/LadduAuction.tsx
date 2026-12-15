@@ -62,6 +62,7 @@ export default function LadduAuction() {
           { value: 'open', label: 'Live' },
           { value: 'closed', label: 'Awaiting payment' },
           { value: 'paid', label: 'Paid' },
+          { value: 'carried_forward', label: 'Pays next year' },
           { value: 'cancelled', label: 'Cancelled' },
         ]}
       />
@@ -104,7 +105,9 @@ export default function LadduAuction() {
                   </div>
                   <h3 className="mt-4 text-lg font-semibold leading-tight">{a.item_name}</h3>
                   <p className="text-xs text-muted-foreground">
-                    {formatDate(a.auction_date)} · Base {formatINR(a.base_price_paise)}
+                    {a.carried_from_auction_id
+                      ? `From last year · bid ${formatINR(a.carried_principal_paise ?? 0)} + interest ${formatINR(a.carried_interest_paise ?? 0)}`
+                      : `${formatDate(a.auction_date)} · Base ${formatINR(a.base_price_paise)}`}
                   </p>
                   <div className="mt-4 flex-1 rounded-2xl bg-muted/50 p-3">
                     <p className="text-xs font-medium text-muted-foreground">{a.winning_bid ? 'Winning bid' : 'Highest bid'}</p>

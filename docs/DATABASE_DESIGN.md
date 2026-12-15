@@ -56,6 +56,8 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `reject_collection` | `collections.verify` | pending → rejected (reason required) |
 | `close_auction` / `cancel_auction` | `auctions.manage` | Picks the highest bid / cancels |
 | `record_auction_payment` | `collections.verify` | closed → paid, credit, receipt |
+| `carry_forward_auction` | `auctions.manage` | closed → carried_forward with `carry_interest_pct`; creates next year's closed copy (`carried_from_auction_id`, `carried_principal_paise`, `carried_interest_paise`) when next year exists, else the `festivals` trigger does it on start/link |
+| `undo_carry_forward` | `auctions.manage` | carried_forward → closed; cancels next year's copy if it is still closed (unpaid) |
 | `decide_expense` | `expenses.approve` | Approve or reject; non-admins can't decide their own |
 | `pay_expense` | `expenses.pay` | approved → paid, debit |
 | `update_expense` | submitter or `expenses.approve` | edit a bill (jsonb of changed fields); re-approval rules as in 016 |

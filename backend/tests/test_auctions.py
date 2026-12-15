@@ -74,3 +74,22 @@ def test_bid_links_only_a_donor_of_this_festival(client, fake_db):
     )
     assert ok.status_code == 201, ok.text
     assert fake_db.tables["auction_bids"][-1]["donor_id"] == mine["id"]
+
+
+def test_carry_forward_with_interest(client, fake_db):
+    auction = _create_auction(client).json()
+    res = client.post(f"/api/v1/auctions/{auction['id']}/carry-forward", headers=headers(), json={"interest_pct": 12.5})
+    assert res.status_code == 200, res.text
+    assert fake_db.rpc_calls[-1] == ("carry_forward_auction", {"p_auction": auction["id"], "p_interest_pct": 12.5})
+    assert res.json()["carried_to"] is None and res.json()["carried_from"] is None
+    undo = client.post(f"/api/v1/auctions/{auction['id']}/carry-forward/undo", headers=headers())
+    assert undo.status_code == 200
+    assert fake_db.rpc_calls[-1] == ("undo_carry_forward", {"p_auction": auction["id"]})
+
+
+def test_carry_forward_rules(client):
+    auction = _create_auction(client).json()
+    url = f"/api/v1/auctions/{auction['id']}/carry-forward"
+    assert client.post(url, headers=headers("member-token"), json={"interest_pct": 5}).status_code == 403
+    assert client.post(url, headers=headers(), json={"interest_pct": 101}).status_code == 422
+    assert client.post(url, headers=headers(), json={"interest_pct": -1}).status_code == 422

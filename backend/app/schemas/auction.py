@@ -20,6 +20,10 @@ class BidCreate(AmountMixin):
     donor_id: str | None = None
 
 
+class AuctionCarryForward(BaseModel):
+    interest_pct: float = Field(ge=0, le=100)
+
+
 class AuctionPayment(BaseModel):
     payment_mode: PaymentMode
     payment_reference: str | None = Field(default=None, max_length=80)

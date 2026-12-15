@@ -268,6 +268,7 @@ const ops = {
         const donor = sp.donor_id ? db.donors.find((d) => d.festival_id === id && d.previous_donor_id === sp.donor_id) : null
         ops.addSponsor(id, { ...sp, donor_id: donor?.id ?? null, status: 'pledged', carried_from: sp.id })
       }
+    bringCarriedAuctions(id, from)
     return id
   },
   /** An earlier year before `before` (e.g. to type in old records); donors copied back and linked. */
@@ -588,7 +589,7 @@ function festivalComparison(fid: string) {
       by_category: byCategory,
       festival_date: f.festival_date, is_active: f.is_active,
       winners: db.auctions
-        .filter((a) => a.festival_id === f.id && ['closed', 'paid'].includes(a.status))
+        .filter((a) => a.festival_id === f.id && ['closed', 'paid', 'carried_forward'].includes(a.status) && !a.carried_from_auction_id)
         .map((a) => {
           const b = db.bids.find((x) => x.id === a.winning_bid_id)!
           return { auction_id: a.id, item_name: a.item_name, winner_name: b.bidder_name, donor_id: b.donor_id, amount_paise: b.amount_paise, status: a.status, auction_date: a.auction_date }
@@ -638,7 +639,7 @@ function donorHistory(donorId: string) {
       chandha_paise: gifts.filter((c) => c.status === 'received').reduce((s, c) => s + c.amount_paise, 0),
       gifts: gifts.map((c) => ({ id: c.id, amount_paise: c.amount_paise, payment_mode: c.payment_mode, collected_on: c.collected_on, status: c.status, reference: c.reference })),
       auctions_won: db.auctions
-        .filter((a) => a.festival_id === f.id && ['closed', 'paid'].includes(a.status) && fBids.some((b) => b.id === a.winning_bid_id))
+        .filter((a) => a.festival_id === f.id && ['closed', 'paid', 'carried_forward'].includes(a.status) && !a.carried_from_auction_id && fBids.some((b) => b.id === a.winning_bid_id))
         .sort((a, b) => a.auction_date.localeCompare(b.auction_date))
         .map((a) => ({ auction_id: a.id, item_name: a.item_name, amount_paise: db.bids.find((b) => b.id === a.winning_bid_id)!.amount_paise, status: a.status, auction_date: a.auction_date })),
       bid_count: fBids.length,
@@ -660,6 +661,43 @@ const enrichCollection = (c: Row) => ({
   verifier: userRef(c.verified_by),
 })
 
+/** Same rules as create_carried_auction(): next year's laddu = bid + interest, unpaid. */
+function createCarriedAuction(parentId: string, targetFid: string) {
+  const p = db.auctions.find((x) => x.id === parentId)!
+  if (p.status !== 'carried_forward' || db.auctions.some((x) => x.carried_from_auction_id === parentId)) return
+  const bid = db.bids.find((b) => b.id === p.winning_bid_id)!
+  const from = db.festivals.find((f) => f.id === p.festival_id)!
+  const to = db.festivals.find((f) => f.id === targetFid)!
+  const interest = Math.round((bid.amount_paise * (p.carry_interest_pct ?? 0)) / 100)
+  const donor = bid.donor_id ? db.donors.find((d) => d.festival_id === targetFid && d.previous_donor_id === bid.donor_id) : null
+  const id = ops.addAuction(targetFid, {
+    item_name: p.item_name, base_price_paise: 0, auction_date: to.start_date,
+    description: `Carried forward from ${from.name}: ₹${(bid.amount_paise / 100).toLocaleString('en-IN')} + ${p.carry_interest_pct ?? 0}% interest`,
+  })
+  const child = db.auctions.find((x) => x.id === id)!
+  Object.assign(child, { carried_from_auction_id: parentId, carried_principal_paise: bid.amount_paise, carried_interest_paise: interest })
+  ops.bid(id, bid.bidder_name, bid.amount_paise + interest, undefined, undefined, { bidder_phone: bid.bidder_phone, donor_id: donor?.id ?? null })
+  const nb = db.bids.find((b) => b.auction_id === id)!
+  Object.assign(child, { status: 'closed', winning_bid_id: nb.id })
+  save()
+}
+function bringCarriedAuctions(fid: string, prevId: string) {
+  for (const a of db.auctions.filter((x) => x.festival_id === prevId && x.status === 'carried_forward')) createCarriedAuction(a.id, fid)
+}
+
+function carryLinks(a: Row) {
+  const ref = (x: Row | undefined) => {
+    if (!x) return null
+    const f = db.festivals.find((y) => y.id === x.festival_id)!
+    const w = db.bids.find((b) => b.id === x.winning_bid_id)
+    return { id: x.id, status: x.status, festival_id: f.id, festival_name: f.name, year: f.year, amount_paise: w?.amount_paise ?? null }
+  }
+  return {
+    carried_from: ref(db.auctions.find((x) => x.id === a.carried_from_auction_id)),
+    carried_to: ref(db.auctions.find((x) => x.carried_from_auction_id === a.id)),
+  }
+}
+
 function auctionView(a: Row, full = false) {
   const bids = db.bids.filter((b) => b.auction_id === a.id).sort((x, y) => y.amount_paise - x.amount_paise)
   const win = bids.find((b) => b.id === a.winning_bid_id)
@@ -669,7 +707,7 @@ function auctionView(a: Row, full = false) {
     bid_count: bids.length,
     highest_bid_paise: bids[0]?.amount_paise ?? null,
     highest_bidder: bids[0]?.bidder_name ?? null,
-    ...(full ? { bids, receipt: db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id) ?? null } : {}),
+    ...(full ? { bids, receipt: db.receipts.find((r) => r.source_type === 'auction' && r.source_id === a.id) ?? null, ...carryLinks(a) } : {}),
   }
 }
 
@@ -903,7 +941,7 @@ route('POST', '/auctions', ({ fid, body, idem }) => {
   return auctionView(db.auctions.find((a) => a.id === id)!, true)
 }, { perm: 'auctions.manage' })
 route('GET', '/auctions/winners', ({ fid }) =>
-  db.auctions.filter((a) => a.festival_id === fid && ['closed', 'paid'].includes(a.status)).sort((a, b) => b.auction_date.localeCompare(a.auction_date)).map((a) => auctionView(a)))
+  db.auctions.filter((a) => a.festival_id === fid && ['closed', 'paid', 'carried_forward'].includes(a.status) && !a.carried_from_auction_id).sort((a, b) => b.auction_date.localeCompare(a.auction_date)).map((a) => auctionView(a)))
 const findAuction = (id: string, fid: string) => db.auctions.find((a) => a.id === id && a.festival_id === fid) ?? fail(404, 'not_found', 'Auction not found')
 route('GET', '/auctions/:id', ({ fid, params }) => auctionView(findAuction(params[0], fid), true))
 route('POST', '/auctions/:id/bids', ({ fid, params, body, idem }) => {
@@ -924,6 +962,27 @@ route('POST', '/auctions/:id/close', ({ fid, params }) => {
 route('POST', '/auctions/:id/cancel', ({ fid, params }) => {
   ops.cancelAuction(findAuction(params[0], fid).id)
   return auctionView(findAuction(params[0], fid), true)
+}, { perm: 'auctions.manage' })
+route('POST', '/auctions/:id/carry-forward', ({ fid, params, body }) => {
+  const a = findAuction(params[0], fid)
+  const pct = Number(body.interest_pct)
+  need(Number.isFinite(pct) && pct >= 0 && pct <= 100, 'Interest must be between 0 and 100 percent')
+  if (a.status !== 'closed' || !a.winning_bid_id) fail(400, 'bad_request', `Only a closed, unpaid auction can be carried forward (current: ${a.status})`)
+  patch('auctions', 'auctions', a, { status: 'carried_forward', carry_interest_pct: Math.round(pct * 100) / 100 })
+  const next = db.festivals.filter((f) => f.previous_festival_id === fid).sort((x, y) => x.start_date.localeCompare(y.start_date))[0]
+  if (next) createCarriedAuction(a.id, next.id)
+  return auctionView(a, true)
+}, { perm: 'auctions.manage' })
+route('POST', '/auctions/:id/carry-forward/undo', ({ fid, params }) => {
+  const a = findAuction(params[0], fid)
+  if (a.status !== 'carried_forward') fail(400, 'bad_request', 'This auction was not carried forward.')
+  const child = db.auctions.find((x) => x.carried_from_auction_id === a.id)
+  if (child) {
+    if (child.status !== 'closed') fail(400, 'bad_request', `Next year's laddu is already ${child.status}, so this cannot be undone.`)
+    patch('auctions', 'auctions', child, { status: 'cancelled' })
+  }
+  patch('auctions', 'auctions', a, { status: 'closed', carry_interest_pct: null })
+  return auctionView(a, true)
 }, { perm: 'auctions.manage' })
 route('POST', '/auctions/:id/payment', ({ fid, params, body }) => {
   need(MODES.includes(body.payment_mode), 'Invalid payment mode')
@@ -1216,7 +1275,9 @@ route('POST', '/settings/festival/link-previous', ({ fid, body }) => {
     const match = prevDonors.find((p) => (d.phone ? p.phone === d.phone : !p.phone && p.full_name.trim().toLowerCase() === d.full_name.trim().toLowerCase()))
     if (match) d.previous_donor_id = match.id
   }
-  return patch('festivals', 'festivals', cur, { previous_festival_id: prev.id })
+  const linked = patch('festivals', 'festivals', cur, { previous_festival_id: prev.id })
+  bringCarriedAuctions(fid, prev.id)
+  return linked
 }, { perm: 'settings.manage' })
 route('POST', '/settings/festival/previous', ({ fid, body }) => {
   need((body.name ?? '').trim().length >= 2, 'Festival name is required')

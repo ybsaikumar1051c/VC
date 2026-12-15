@@ -6,7 +6,7 @@ from app.core.dependencies import FestivalContext, get_festival_context, require
 from app.core.permissions import Permission
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auction import AuctionCreate, AuctionPayment, BidCreate
+from app.schemas.auction import AuctionCarryForward, AuctionCreate, AuctionPayment, BidCreate
 from app.services import auction_service
 
 router = APIRouter(prefix="/auctions", tags=["auctions"])
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/auctions", tags=["auctions"])
 
 @router.get("")
 async def list_auctions(
-    status_: Literal["open", "closed", "paid", "cancelled", "reversed"] | None = Query(default=None, alias="status"),
+    status_: Literal["open", "closed", "paid", "cancelled", "reversed", "carried_forward"] | None = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=1000),
     ctx: FestivalContext = Depends(get_festival_context),
@@ -74,3 +74,20 @@ async def record_payment(
 ):
     """Winner has paid: posts one ledger credit and issues a receipt."""
     return await auction_service.record_payment(db, ctx, auction_id, payload)
+
+
+@router.post("/{auction_id}/carry-forward")
+async def carry_forward(
+    auction_id: str,
+    payload: AuctionCarryForward,
+    ctx: FestivalContext = Depends(require(Permission.AUCTIONS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Winner pays next year: the laddu moves to next year's festival as bid + interest, unpaid."""
+    return await auction_service.carry_forward(db, ctx, auction_id, payload)
+
+
+@router.post("/{auction_id}/carry-forward/undo")
+async def undo_carry_forward(auction_id: str, ctx: FestivalContext = Depends(require(Permission.AUCTIONS_MANAGE)), db: SupabaseClient = Depends(get_db)):
+    """Undo a carry forward while next year's laddu is still unpaid."""
+    return await auction_service.undo_carry_forward(db, ctx, auction_id)

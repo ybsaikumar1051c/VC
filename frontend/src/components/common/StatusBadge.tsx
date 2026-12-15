@@ -13,6 +13,7 @@ const STATUS: Record<string, { label: string; variant: Variant; icon: typeof Clo
   reversed: { label: 'Reversed', variant: 'muted', icon: RotateCcw },
   open: { label: 'Bidding open', variant: 'default', icon: Gavel, pulse: true },
   closed: { label: 'Awaiting payment', variant: 'warning', icon: Clock },
+  carried_forward: { label: 'Pays next year', variant: 'info', icon: CalendarClock },
   cancelled: { label: 'Cancelled', variant: 'muted', icon: Ban },
   pledged: { label: 'To confirm', variant: 'warning', icon: Handshake },
   fulfilled: { label: 'Fulfilled', variant: 'success', icon: CheckCircle2 },
