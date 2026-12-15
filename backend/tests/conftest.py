@@ -19,6 +19,8 @@ os.environ.setdefault("SUPABASE_URL", "https://test.supabase.co")
 os.environ.setdefault("SUPABASE_ANON_KEY", "anon")
 # Tests never use real storage keys from backend/.env (loaded with setdefault, so this wins).
 os.environ["CLOUDINARY_URL"] = ""
+for _key in ("WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_APP_SECRET"):
+    os.environ[_key] = ""
 
 from app.core import security  # noqa: E402
 from app.core.exceptions import AuthenticationError, ConflictError  # noqa: E402
@@ -53,6 +55,7 @@ class FakeSupabase:
         self.tables: dict[str, list[dict[str, Any]]] = {}
         self.rpc_calls: list[tuple[str, dict[str, Any]]] = []
         self.rpc_results: dict[str, Any] = {}
+        self.service_rpc_calls: list[tuple[str, dict[str, Any]]] = []
         festival = {"id": FESTIVAL_ID, "name": "Test Festival", "year": 2026, "start_date": "2026-08-01",
                     "end_date": "2026-09-30", "is_active": True, "currency": "INR"}
         self.tables["festivals"] = [festival]
@@ -125,8 +128,10 @@ class FakeSupabase:
                 updated.append(copy.deepcopy(row))
         return updated
 
-    async def rpc(self, function, token, args=None):
+    async def rpc(self, function, token, args=None, *, service=False):
         self.rpc_calls.append((function, args or {}))
+        if service:
+            self.service_rpc_calls.append((function, args or {}))
         if function == "update_collection":
             for row in self.tables.get("collections", []):
                 if row["id"] == args["p_collection"]:

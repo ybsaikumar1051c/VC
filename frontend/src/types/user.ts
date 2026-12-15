@@ -38,6 +38,8 @@ export interface Festival {
   previous_festival_id?: string | null
   /** WhatsApp texts shared by the committee (019); missing keys use the defaults. */
   message_templates?: Record<string, string>
+  /** Approved Meta template per message kind, for automatic sending (020). */
+  whatsapp_api_templates?: Record<string, { name: string; language: string; params: string[] }>
   created_at?: string
 }
 

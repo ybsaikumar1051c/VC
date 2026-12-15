@@ -43,6 +43,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `file_attachments` | `entity_type`, `entity_id`, `drive_file_id`, `web_view_link` | Files live in Cloudinary (private). `drive_file_id` holds the key `cld:<resource_type>:<public_id>:<format>`, and the file is served through `GET /uploads/{id}/file` |
 | `festival_events` | `title`, `kind`, `event_date`, `start_time`, `remind_days_before`, `status`, `carried_from` | Reminders are shown from `event_date − remind_days_before`. Never deleted: done/cancelled |
 | `sponsorships` | `sponsor_name`, `donor_id`, `item`, `kind` (cash/in_kind), `value_paise`, `status` (pledged/fulfilled/cancelled), `carried_from` | Not ledger entries |
+| `whatsapp_messages` | `kind`, `recipient_name`, `to_phone`, `template_name`, `language`, `params`, `wa_message_id`, `status` (sent/delivered/read/failed), `error`, `sent_by` | Messages sent with the WhatsApp Business API. Members of the festival read them; `collections.create` inserts its own (`sent_by = auth.uid()`). Never deleted. The template per message kind is in `festivals.whatsapp_api_templates` |
 | `audit_logs` | `table_name`, `record_id`, `action`, `old_data`, `new_data`, `changed_fields`, `actor_id` | Written by trigger with `auth.uid()` |
 
 ## Functions (RPC)
@@ -70,6 +71,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `unlink_previous_festival` | `settings.manage` | Undoes a wrong link: own series again, donor links to that year cleared |
 | `donor_history` | member | One donor across all years (linked by `previous_donor_id` either way and by phone): Chandha, laddu wins, bids, sponsorships. Bids are matched by `bid_is_donor` (donor id, phone, or exact name when the bid's phone is no other donor's) |
 | `link_previous_festival` | `settings.manage` on both | Joins the series and matches donors by phone/name |
+| `whatsapp_status_update` | service key only | Delivery report from Meta's webhook: a message status only moves forward (sent → delivered → read); failed is always recorded with its reason |
 | `festival_comparison` | member | Up to 10 years of the series, ending with this festival, with laddu winners and sponsors per year |
 
 The `donor_summaries` view (security barrier, limited to the caller's festivals) adds this year's and last year's totals to each donor.

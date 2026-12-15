@@ -85,7 +85,24 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | PATCH | `/expenses/categories/{id}` | Any category field | same |
 
 ### WhatsApp templates
-`PATCH /settings/festival` also accepts `message_templates`: `{"thank_you": "...", "pending": "...", "festival": "...", "auction": "...", "auction_won": "...", "event": "...", "custom": "...", "signature": "...", "upi_id": "..."}`. Each text can be up to 1500 characters. A blank value means the app default is used. You need `settings.manage`. Messages are opened with WhatsApp click-to-chat (`https://wa.me/<number>?text=...`) in the browser, and the API sends nothing.
+`PATCH /settings/festival` also accepts `message_templates`: `{"thank_you": "...", "pending": "...", "festival": "...", "auction": "...", "auction_won": "...", "event": "...", "custom": "...", "signature": "...", "upi_id": "..."}`. Each text can be up to 1500 characters. A blank value means the app default is used. You need `settings.manage`. Click-to-chat messages are opened in the browser (`https://wa.me/<number>?text=...`). For automatic sending, see below.
+
+### Automatic WhatsApp (Business Cloud API)
+Optional. Needs `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` in the API settings (the token never reaches the browser or the database). Without them `/whatsapp/status` answers `{"configured": false}`, sending returns 503, and click-to-chat keeps working.
+
+`PATCH /settings/festival` accepts `whatsapp_api_templates`: `{"thank_you": {"name": "chandha_thank_you", "language": "en", "params": ["name", "amount", "festival"]}}`. Keys are the message kinds above (no `signature`/`upi_id`). `name` is the approved Meta template, `language` its code (`en`, `en_US`, `te`), and `params` fills `{{1}}`, `{{2}}`… from `name, amount, festival, receipt, item, bid, event, date, time, place, upi, signature`.
+
+| Method | Path | Notes | Permission |
+|---|---|---|---|
+| GET | `/whatsapp/status` | `configured`, `connected`, business `phone`, `verified_name`, `quality_rating`, `templates_available`, `webhook_ready` | `collections.create` |
+| GET | `/whatsapp/templates` | Templates in the WhatsApp Business account (needs `WHATSAPP_BUSINESS_ACCOUNT_ID`): name, language, status, body, `param_count` | `settings.manage` |
+| POST | `/whatsapp/send` | `{"kind": "pending", "recipients": [{"name": "Ravi", "phone": "98480 12345", "vars": {"name": "Ravi", "amount": "₹1,116"}}]}`, 1–100 people. Uses the kind's template (400 `whatsapp_template_missing` if none). Returns `sent`, `failed` and one result per person (`ok`, `wa_message_id` or `error`); every message is logged | `collections.create` |
+| POST | `/whatsapp/test` | `{"phone": "..."}` sends Meta's `hello_world` template | `settings.manage` |
+| GET | `/whatsapp/messages?limit=100` | The log, newest first, with delivery status | `collections.create` |
+| GET | `/whatsapp/webhook` | Meta's verification (`hub.verify_token` = `WHATSAPP_VERIFY_TOKEN`) | none |
+| POST | `/whatsapp/webhook` | Delivery reports. Checks `X-Hub-Signature-256` with `WHATSAPP_APP_SECRET`, then records statuses with the service key | none (signed) |
+
+Ten-digit numbers get 91 in front. Empty values are sent as `-` because WhatsApp refuses empty ones, and new lines in a value become ` · `.
 
 ### Imports (Excel / CSV)
 Body for both: `{"kind": "chandha" | "expense", "rows": [{"line": 4, "name": "Ravi", "phone": "98480 12345", "area": "...", "amount": "₹1,116", "year": "2023", "date": "14-09-2023", "payment_mode": "PhonePe", "notes": "..."}]}`. For bills, use `title`, `category` and `vendor` instead of `name`, `phone` and `area`. Cells are text, and the server reads them: amounts like `1,00,000/-`, dates as DD-MM-YYYY or ISO, payment modes like PhonePe/GPay (UPI) and NEFT (bank transfer). The limit is 2000 rows.

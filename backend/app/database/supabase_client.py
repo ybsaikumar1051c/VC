@@ -104,9 +104,10 @@ class SupabaseClient:
         )
         return response.json()
 
-    async def rpc(self, function: str, token: str, args: dict[str, Any] | None = None) -> Any:
+    async def rpc(self, function: str, token: str | None, args: dict[str, Any] | None = None, *, service: bool = False) -> Any:
+        """Call a SQL function. ``service=True`` uses the service key (server-only jobs such as webhooks)."""
         response = await self._request(
-            "POST", f"{self.rest_url}/rpc/{function}", headers=self._headers(token), json=args or {}
+            "POST", f"{self.rest_url}/rpc/{function}", headers=self._headers(token, service=service), json=args or {}
         )
         if not response.content:
             return None

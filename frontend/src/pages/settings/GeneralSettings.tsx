@@ -14,6 +14,7 @@ import { DEMO_MODE } from '@/lib/config'
 import { resetDemoData } from '@/mock/mockServer'
 import { StorageCard } from '@/components/settings/StorageCard'
 import { MessageTemplatesCard } from '@/components/settings/MessageTemplatesCard'
+import { WhatsAppApiCard } from '@/components/settings/WhatsAppApiCard'
 import { SettingsTabs } from './Profile'
 
 export default function GeneralSettings() {
@@ -48,6 +49,7 @@ export default function GeneralSettings() {
 
         {can('settings.manage') && <StorageCard />}
         {can('settings.manage') && <MessageTemplatesCard />}
+        {can('settings.manage') && <WhatsAppApiCard />}
 
         {DEMO_MODE && (
           <Card className="border-warning/40">

@@ -35,6 +35,8 @@ export interface MockDB {
   audit: Row[]
   events: Row[]
   sponsors: Row[]
+  /** Messages "sent" with the WhatsApp Business API (demo: nothing leaves the browser). */
+  whatsapp?: Row[]
 }
 
 const STORAGE_KEY = 'vf-demo-db'
@@ -1527,6 +1529,53 @@ function importRows(fid: string, kind: 'chandha' | 'expense', rows: Row[]) {
   } else summary.categories_new = [...new Set(ok.filter((r) => r.category_new).map((r) => r.category))].sort()
   return { kind, rows: out, festivals_created: created, summary }
 }
+// WhatsApp Business API (demo: nothing is really sent) -------------------
+const DEMO_WA_TEMPLATES = [
+  { name: 'hello_world', language: 'en_US', status: 'APPROVED', category: 'UTILITY', body: 'Hello World', param_count: 0 },
+  { name: 'chandha_thank_you', language: 'en', status: 'APPROVED', category: 'UTILITY', body: 'Namaste {{1}} garu, thank you for your Chandha of {{2}} for {{3}}. May Lord Ganesha bless you.', param_count: 3 },
+  { name: 'chandha_reminder', language: 'en', status: 'APPROVED', category: 'UTILITY', body: 'Namaste {{1}} garu, your Chandha of {{2}} for {{3}} is pending. Please pay at the earliest.', param_count: 3 },
+  { name: 'festival_wishes', language: 'te', status: 'APPROVED', category: 'MARKETING', body: '{{1}} గారికి వినాయక చవితి శుభాకాంక్షలు! - {{2}}', param_count: 2 },
+  { name: 'auction_live', language: 'en', status: 'PENDING', category: 'MARKETING', body: 'The laddu auction for {{1}} is live!', param_count: 1 },
+]
+const waPhone = (raw: string) => {
+  let d = String(raw ?? '').replace(/\D/g, '')
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1)
+  if (d.length === 10) return `91${d}`
+  return d.length >= 11 && d.length <= 15 && !d.startsWith('0') ? d : null
+}
+route('GET', '/whatsapp/status', () => ({
+  configured: true, connected: true, phone: '+91 90000 00000 (demo)', verified_name: 'Demo Committee', quality_rating: 'GREEN',
+  templates_available: true, webhook_ready: true, api_version: 'v23.0',
+}), { perm: 'collections.create' })
+route('GET', '/whatsapp/templates', () => DEMO_WA_TEMPLATES, { perm: 'settings.manage' })
+route('GET', '/whatsapp/messages', ({ fid, q }) =>
+  (db.whatsapp ?? []).filter((m) => m.festival_id === fid).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, Number(q.get('limit') ?? 100)),
+{ perm: 'collections.create' })
+route('POST', '/whatsapp/test', ({ fid, userId, body }) => {
+  const to = waPhone(body.phone)
+  need(to, 'Not a valid phone number.')
+  ;(db.whatsapp ??= []).push({ id: uid(), festival_id: fid, kind: 'test', recipient_name: null, to_phone: to, template_name: 'hello_world', language: 'en_US',
+    params: [], wa_message_id: `wamid.demo.${uid()}`, status: 'delivered', error: null, sent_by: userId, created_at: now() })
+  return { ok: true, to, wa_message_id: 'wamid.demo' }
+}, { perm: 'settings.manage' })
+route('POST', '/whatsapp/send', ({ fid, userId, body }) => {
+  need(Array.isArray(body.recipients) && body.recipients.length >= 1 && body.recipients.length <= 100, 'Send to 1 to 100 people at a time')
+  const fest = db.festivals.find((f) => f.id === fid)!
+  const t = fest.whatsapp_api_templates?.[body.kind]
+  if (!t?.name) fail(400, 'whatsapp_template_missing', 'No approved WhatsApp template is chosen for this message. Set it in Settings → WhatsApp Business API.')
+  const results = body.recipients.map((r: Row) => {
+    const to = waPhone(r.phone)
+    if (!to) return { phone: r.phone, name: r.name, ok: false, error: 'Not a valid phone number.' }
+    const params = (t.params as string[]).map((k) => String(r.vars?.[k] ?? '').trim() || '-')
+    const wa = `wamid.demo.${uid()}`
+    ;(db.whatsapp ??= []).push({ id: uid(), festival_id: fid, kind: body.kind, recipient_name: r.name || null, to_phone: to, template_name: t.name,
+      language: t.language, params, wa_message_id: wa, status: 'delivered', error: null, sent_by: userId, created_at: now() })
+    return { phone: r.phone, to, name: r.name, ok: true, wa_message_id: wa, error: null }
+  })
+  const sent = results.filter((r: Row) => r.ok).length
+  return { sent, failed: results.length - sent, logged: true, template: t.name, results }
+}, { perm: 'collections.create' })
+
 route('POST', '/imports/preview', ({ fid, body }) => {
   const snapshot = JSON.stringify(db)
   try {
