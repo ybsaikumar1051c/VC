@@ -5,7 +5,7 @@ import {
   addDays,
   addMonths,
   addYears,
-  format,
+  format as fnsFormat,
   isSameDay,
   isSameMonth,
   isValid,
@@ -15,7 +15,12 @@ import {
   startOfWeek,
 } from 'date-fns'
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { te } from 'date-fns/locale'
+import { getLang } from '@/i18n/language'
 import { cn } from '@/lib/utils'
+
+const TE = getLang() === 'te'
+const format = (d: Date, f: string) => fnsFormat(d, f, TE ? { locale: te } : undefined)
 
 export interface DatePickerProps {
   /** yyyy-MM-dd, or '' for none */
@@ -35,8 +40,10 @@ export interface DatePickerProps {
 }
 
 const ISO = 'yyyy-MM-dd'
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAYS = TE ? ['ఆ', 'సో', 'మం', 'బు', 'గు', 'శు', 'శ'] : ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const MONTHS = TE
+  ? ['జన', 'ఫిబ్ర', 'మార్చి', 'ఏప్రి', 'మే', 'జూన్', 'జులై', 'ఆగ', 'సెప్టెం', 'అక్టో', 'నవం', 'డిసెం']
+  : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const parse = (v: string | null | undefined) => {
   if (!v) return null

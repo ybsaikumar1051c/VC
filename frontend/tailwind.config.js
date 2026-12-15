@@ -8,8 +8,8 @@ export default {
     container: { center: true, padding: '1rem', screens: { '2xl': '1400px' } },
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        display: ['"Fraunces"', 'Georgia', 'serif'],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', 'system-ui', 'sans-serif'],
+        display: ['"Fraunces"', '"Noto Sans Telugu"', 'Georgia', 'serif'],
       },
       colors: {
         border: 'hsl(var(--border))',

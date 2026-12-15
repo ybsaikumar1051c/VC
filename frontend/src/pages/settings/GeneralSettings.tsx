@@ -1,3 +1,4 @@
+import { LanguageSwitch } from '@/components/common/LanguageSwitch'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Database, Info, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react'
@@ -43,6 +44,16 @@ export default function GeneralSettings() {
               </span>
               <Switch checked={dark} onCheckedChange={toggle} />
             </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Language / భాష</CardTitle>
+            <CardDescription>Show the whole app in English or Telugu. Names and notes stay as they were typed.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <LanguageSwitch />
           </CardContent>
         </Card>
 

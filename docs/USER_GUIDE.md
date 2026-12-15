@@ -124,6 +124,12 @@ How it works:
 - **Compare years**: Chandha, auctions, expenses and balance year by year, spending per category, and how many of last year's donors gave again.
 - The **dashboard** also shows what was collected every year, the laddu winners of every year, this year's sponsors, and upcoming events.
 
+## Language: English or తెలుగు
+
+Switch the whole app to Telugu from the account menu (your initials, top right), **Settings → General → Language / భాష**, or the switch under the sign-in form. Menus, buttons, statuses, reports, dates and error messages change; the choice is remembered on that phone or computer. Names, areas, bill titles and notes stay exactly as they were typed. PDF and Excel exports stay in English.
+
+For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text → Telugu). New screens show in English until their text is added there.
+
 ## Tips
 
 - Verify cash the same day it's handed over.

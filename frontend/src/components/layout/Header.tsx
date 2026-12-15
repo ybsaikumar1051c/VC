@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Check, FlaskConical, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
+import { Check, FlaskConical, Languages, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/misc'
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from '@/components/ui/dropdown'
 import { useAuth } from '@/hooks/useAuth'
+import { getLang, LANG_LABEL, setLang, type Lang } from '@/i18n/language'
 import { DEMO_MODE } from '@/lib/config'
 import { cn } from '@/lib/utils'
 import { demoUsers, resetDemoData } from '@/mock/mockServer'
@@ -111,6 +112,14 @@ export function Header() {
               <DropdownItem onSelect={() => navigate('/settings/profile')}>
                 <User /> Profile
               </DropdownItem>
+              <DropdownSeparator />
+              <DropdownLabel>Language / భాష</DropdownLabel>
+              {(['en', 'te'] as Lang[]).map((l) => (
+                <DropdownItem key={l} data-no-translate onSelect={() => setLang(l)}>
+                  <Languages /> {LANG_LABEL[l]}
+                  {getLang() === l && <Check className="ml-auto h-4 w-4 text-primary" />}
+                </DropdownItem>
+              ))}
               <DropdownSeparator />
               <DropdownItem
                 className="text-destructive focus:text-destructive"

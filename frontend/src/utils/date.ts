@@ -1,4 +1,9 @@
-import { format, formatDistanceToNowStrict, isValid, parseISO } from 'date-fns'
+import { format as fnsFormat, formatDistanceToNowStrict, isValid, parseISO } from 'date-fns'
+import { te } from 'date-fns/locale'
+import { getLang } from '@/i18n/language'
+
+const locale = getLang() === 'te' ? te : undefined
+const format = (d: Date, f: string) => fnsFormat(d, f, { locale })
 
 function toDate(value: string | Date | null | undefined): Date | null {
   if (!value) return null
@@ -25,7 +30,7 @@ export function formatShortDate(value: string | Date | null | undefined): string
 
 export function timeAgo(value: string | Date | null | undefined): string {
   const d = toDate(value)
-  return d ? `${formatDistanceToNowStrict(d)} ago` : '—'
+  return d ? formatDistanceToNowStrict(d, { locale, addSuffix: true }) : '—'
 }
 
 /** Today's date in the committee's timezone (IST), as yyyy-MM-dd. */

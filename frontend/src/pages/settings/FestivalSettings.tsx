@@ -257,7 +257,7 @@ export default function FestivalSettings() {
               {canManage && (
                 <div className="flex flex-wrap gap-2">
                   {!next && (
-                    <Button size="sm" onClick={() => setStartingNext(true)}>
+                    <Button size="sm" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setStartingNext(true)}>
                       <CalendarPlus /> Add {(festival?.year ?? 0) + 1} (carry forward)
                     </Button>
                   )}
@@ -272,7 +272,7 @@ export default function FestivalSettings() {
                     </Button>
                   )}
                   {festival?.previous_festival_id && (
-                    <Button size="sm" variant="ghost" onClick={() => setUnlinking(true)}>
+                    <Button size="sm" variant="ghost" className="h-auto min-h-9 whitespace-normal text-left" onClick={() => setUnlinking(true)}>
                       <Unlink /> Unlink from {previous ? previous.name : 'previous year'}
                     </Button>
                   )}

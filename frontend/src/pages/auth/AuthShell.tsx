@@ -1,3 +1,4 @@
+import { LanguageSwitch } from '@/components/common/LanguageSwitch'
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { LogoMark } from '@/components/layout/Logo'
@@ -33,6 +34,9 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           </motion.p>
         </div>
         {children}
+        <div className="mt-6 flex justify-center">
+          <LanguageSwitch />
+        </div>
       </motion.div>
     </div>
   )
