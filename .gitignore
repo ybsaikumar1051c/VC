@@ -4,6 +4,7 @@
 !.env.example
 *.pem
 service-account*.json
+client_secret*.json
 .dev.vars
 
 # Node / Vite

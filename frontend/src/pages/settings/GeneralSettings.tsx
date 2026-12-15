@@ -12,11 +12,12 @@ import { Switch } from '@/components/ui/misc'
 import { useAuth } from '@/hooks/useAuth'
 import { DEMO_MODE } from '@/lib/config'
 import { resetDemoData } from '@/mock/mockServer'
+import { StorageCard } from '@/components/settings/StorageCard'
 import { SettingsTabs } from './Profile'
 
 export default function GeneralSettings() {
   const { dark, toggle } = useTheme()
-  const { refresh } = useAuth()
+  const { refresh, can } = useAuth()
   const [resetting, setResetting] = useState(false)
 
   return (
@@ -43,6 +44,8 @@ export default function GeneralSettings() {
             </label>
           </CardContent>
         </Card>
+
+        {can('settings.manage') && <StorageCard />}
 
         {DEMO_MODE && (
           <Card className="border-warning/40">

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, FileText, ImageIcon, Loader2, UploadCloud, X } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, FileText, ImageIcon, Loader2, UploadCloud, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from '@/services/uploadService'
+import { Dialog } from '@/components/ui/dialog'
+import { ACCEPTED_TYPES, checkFile, uploadService } from '@/services/uploadService'
 import type { FileAttachment } from '@/types/transaction'
 
 interface Pending {
@@ -37,12 +38,9 @@ export function FileUpload({
 
   async function handleFiles(files: FileList | File[]) {
     for (const file of Array.from(files)) {
-      if (!ACCEPTED_TYPES.includes(file.type)) {
-        toast.error(`${file.name}: only images (JPG, PNG, WEBP, HEIC) or PDF`)
-        continue
-      }
-      if (file.size > MAX_UPLOAD_BYTES) {
-        toast.error(`${file.name} is larger than 10 MB`)
+      const problem = checkFile(file)
+      if (problem) {
+        toast.error(problem)
         continue
       }
       const id = `${file.name}-${Date.now()}`
@@ -90,7 +88,7 @@ export function FileUpload({
           <UploadCloud className="h-5 w-5" />
         </motion.div>
         <p className="text-sm font-medium">{dragging ? 'Drop to upload' : 'Upload bill or photo'}</p>
-        <p className="text-xs text-muted-foreground">Drag & drop or tap to choose · JPG, PNG, PDF up to 10 MB</p>
+        <p className="text-xs text-muted-foreground">Drag & drop or tap to choose · photos are shrunk to save space · PDF up to 10 MB</p>
       </motion.button>
       <input
         ref={inputRef}
@@ -153,31 +151,102 @@ export function FileUpload({
 }
 
 export function AttachmentGrid({ items }: { items: FileAttachment[] }) {
+  const [open, setOpen] = useState<FileAttachment | null>(null)
   if (!items.length) return <p className="text-sm text-muted-foreground">No files attached yet.</p>
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {items.map((f, i) => (
-        <motion.a
-          key={f.id}
-          href={f.web_view_link ?? undefined}
-          target="_blank"
-          rel="noreferrer"
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: i * 0.05 }}
-          whileHover={{ y: -3 }}
-          className="group overflow-hidden rounded-xl border bg-card"
-        >
-          {f.thumbnail_link ? (
-            <img src={f.thumbnail_link} alt={f.file_name} className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-          ) : (
-            <div className="flex aspect-[4/3] items-center justify-center bg-muted text-muted-foreground">
-              <FileText className="h-8 w-8" />
-            </div>
-          )}
-          <p className="truncate px-2.5 py-2 text-xs font-medium">{f.file_name}</p>
-        </motion.a>
-      ))}
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {items.map((f, i) => (
+          <motion.button
+            key={f.id}
+            type="button"
+            onClick={() => setOpen(f)}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: i * 0.05 }}
+            whileHover={{ y: -3 }}
+            className="group overflow-hidden rounded-xl border bg-card text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+          >
+            <AttachmentThumb f={f} />
+            <p className="truncate px-2.5 py-2 text-xs font-medium">{f.file_name}</p>
+          </motion.button>
+        ))}
+      </div>
+      <AttachmentViewer f={open} onClose={() => setOpen(null)} />
+    </>
+  )
+}
+
+/** Loads the file through the API (files are private in Cloudinary). */
+function useFileUrl(f: FileAttachment | null, enabled = true) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!f || !enabled) return
+    let live = true
+    setUrl(null)
+    setFailed(false)
+    uploadService
+      .fileUrl(f)
+      .then((u) => live && (u ? setUrl(u) : setFailed(true)))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [f, enabled])
+  return { url, failed }
+}
+
+function AttachmentThumb({ f }: { f: FileAttachment }) {
+  const isImage = f.mime_type?.startsWith('image/') && f.mime_type !== 'image/heic'
+  const { url, failed } = useFileUrl(f, !!isImage)
+  if (!isImage || failed)
+    return (
+      <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-muted text-muted-foreground">
+        {f.mime_type === 'application/pdf' ? <FileText className="h-8 w-8" /> : <ImageIcon className="h-8 w-8" />}
+        <span className="text-[11px] font-medium uppercase">{f.mime_type === 'application/pdf' ? 'PDF' : failed ? 'Tap to open' : 'Image'}</span>
+      </div>
+    )
+  if (!url) return <div className="aspect-[4/3] animate-pulse bg-muted" />
+  return <img src={url} alt={f.file_name} className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+}
+
+function AttachmentViewer({ f, onClose }: { f: FileAttachment | null; onClose: () => void }) {
+  const { url, failed } = useFileUrl(f)
+  const isImage = f?.mime_type?.startsWith('image/') && f.mime_type !== 'image/heic'
+  return (
+    <Dialog
+      open={!!f}
+      onOpenChange={(o) => !o && onClose()}
+      title={f?.file_name ?? ''}
+      description={f?.size_bytes ? formatSize(f.size_bytes) : undefined}
+      className="sm:max-w-3xl"
+      footer={
+        url ? (
+          <>
+            <a href={url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm font-medium hover:bg-accent">
+              <ExternalLink className="h-4 w-4" /> Open in new tab
+            </a>
+            <a href={url} download={f?.file_name} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+              <Download className="h-4 w-4" /> Download
+            </a>
+          </>
+        ) : undefined
+      }
+    >
+      {failed ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Could not load this file. Try again in a moment.</p>
+      ) : !url ? (
+        <div className="flex h-64 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      ) : isImage ? (
+        <img src={url} alt={f?.file_name} className="mx-auto max-h-[70dvh] rounded-lg object-contain" />
+      ) : f?.mime_type === 'application/pdf' ? (
+        <iframe src={url} title={f.file_name} className="h-[70dvh] w-full rounded-lg border" />
+      ) : (
+        <p className="py-10 text-center text-sm text-muted-foreground">Preview isn’t available for this file type. Use Download.</p>
+      )}
+    </Dialog>
   )
 }

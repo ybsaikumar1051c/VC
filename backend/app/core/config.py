@@ -43,8 +43,9 @@ class Settings(BaseModel):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
-    google_service_account_json: str = ""
-    google_drive_folder_id: str = ""
+    # Cloudinary storage for bills and photos:
+    # cloudinary://<api_key>:<api_secret>@<cloud_name>
+    cloudinary_url: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024
     auth_cache_seconds: int = 60
 
@@ -53,8 +54,8 @@ class Settings(BaseModel):
         return self.environment == "production"
 
     @property
-    def drive_enabled(self) -> bool:
-        return bool(self.google_service_account_json and self.google_drive_folder_id)
+    def uploads_enabled(self) -> bool:
+        return bool(self.cloudinary_url)
 
 
 @lru_cache
@@ -67,7 +68,6 @@ def get_settings() -> Settings:
         supabase_anon_key=_env("SUPABASE_ANON_KEY"),
         supabase_service_role_key=_env("SUPABASE_SERVICE_ROLE_KEY"),
         cors_origins=origins,
-        google_service_account_json=_env("GOOGLE_SERVICE_ACCOUNT_JSON"),
-        google_drive_folder_id=_env("GOOGLE_DRIVE_FOLDER_ID"),
+        cloudinary_url=_env("CLOUDINARY_URL"),
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024))),
     )

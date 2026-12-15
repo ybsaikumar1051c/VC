@@ -6,7 +6,7 @@ Transparent festival accounts for Vinayaka Chavithi committees: Chandha (donatio
 |---|---|
 | **Chandha** | Record donations (cash, UPI, bank transfer, cheque). Each one stays *pending* until a treasurer verifies the money, then posts a ledger credit and issues a numbered receipt (`VF/2026/000123`). |
 | **Laddu auction** | A live bidding screen. Every bid must beat the highest one. Closing picks the winner, and recording the payment posts the credit. |
-| **Expenses** | Submit bills with photos (stored in Google Drive), then approve, then pay. Whoever submits a bill can't approve it unless they're an admin. Paying posts the debit. |
+| **Expenses** | Submit bills with photos (stored privately in Cloudinary), then approve, then pay. Whoever submits a bill can't approve it unless they're an admin. Paying posts the debit. |
 | **Ledger** | Append-only. Mistakes are corrected with reversal entries and never edited or deleted. Balance = credits − debits. |
 | **Reports** | Collection and expense reports, balance sheet, PDF and CSV export, printable receipts. |
 | **Committee** | Admin, treasurer and member roles, with treasurer and member permissions editable as a matrix. |
@@ -14,7 +14,7 @@ Transparent festival accounts for Vinayaka Chavithi committees: Chandha (donatio
 
 ## Tech stack
 
-React 18 + TypeScript + Vite · Tailwind CSS (shadcn/ui style components on Radix) · framer-motion · Recharts · React Hook Form + Zod · Axios — **FastAPI** + Pydantic — **Supabase** PostgreSQL + Auth (RLS everywhere) — Google Drive for files — Vercel (frontend) · Cloudflare Python Workers (API).
+React 18 + TypeScript + Vite · Tailwind CSS (shadcn/ui style components on Radix) · framer-motion · Recharts · React Hook Form + Zod · Axios — **FastAPI** + Pydantic — **Supabase** PostgreSQL + Auth (RLS everywhere) — Cloudinary for files — Vercel (frontend) · Cloudflare Python Workers (API).
 
 ## Quick start (demo mode, no backend)
 

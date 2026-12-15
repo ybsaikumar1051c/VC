@@ -9,11 +9,14 @@ Three parts: **Supabase** (database and auth), the **API** (Cloudflare Python Wo
 3. Under **Authentication → URL configuration**, set the Site URL to your Vercel URL and add `https://<site>/reset-password` as a redirect URL.
 4. Under **Project Settings → API**, copy the Project URL, the `anon` key and the `service_role` key. **Never** put the service-role key in the frontend.
 
-## 2. Google Drive (bill uploads)
+## 2. Cloudinary (bill and photo uploads)
 
-1. In Google Cloud Console, create a project, enable the **Google Drive API**, and create a **service account** with a JSON key.
-2. Create a Drive folder (ideally in a Shared Drive) and share it with the service account's `client_email` as **Editor**.
-3. Set `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole JSON on one line) and `GOOGLE_DRIVE_FOLDER_ID` (from the folder URL).
+1. Sign up at cloudinary.com (the free plan is enough for a festival committee).
+2. In the Cloudinary console, open **Dashboard → API Keys** and copy the **API environment variable**. It looks like `cloudinary://<api_key>:<api_secret>@<cloud_name>`.
+3. Set it as `CLOUDINARY_URL` on the API only: in `backend/.env` for local runs, or as a Worker secret (below). **Never** put it in the frontend, because it contains the API secret.
+4. Restart the API. **Settings → General → Bill & photo storage** should then show "Connected".
+
+Files are uploaded as private assets under `vinayaka-finance/<festival>/<expenses|chandha|auction|festival>/`. They are named `<date> <reference> <original name>`, so they're easy to find in the Cloudinary Media Library. The app never hands out a public link. Members open files through the API, which checks that they belong to the festival. Phones shrink photos to about 300 KB before upload. PDFs are stored as raw files.
 
 Uploads are optional. Without these settings, `/uploads` returns 503 and everything else works.
 
@@ -25,8 +28,7 @@ npx wrangler login
 npx wrangler secret put SUPABASE_URL
 npx wrangler secret put SUPABASE_ANON_KEY
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
-npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON     # optional
-npx wrangler secret put GOOGLE_DRIVE_FOLDER_ID          # optional
+npx wrangler secret put CLOUDINARY_URL                  # optional, for uploads
 # edit CORS_ORIGINS in wrangler.toml to your Vercel URL
 npx wrangler dev        # test locally first
 npx wrangler deploy
@@ -34,8 +36,8 @@ npx wrangler deploy
 
 **Compatibility testing is required.** Python Workers run on Pyodide and are still in beta:
 
-- The API avoids native-only packages. It uses httpx, pydantic, PyJWT and FastAPI, with no supabase-py and no database driver. Check that the packages install in your Wrangler version (newer setups use `pywrangler` with a `pyproject.toml` that lists `requirements.txt` dependencies).
-- `PyJWT[crypto]` (RS256 signing for Google Drive) needs `cryptography`, which is in the Pyodide package set. Test an upload in `wrangler dev`.
+- The API avoids native-only packages. It uses httpx, pydantic and FastAPI, with no supabase-py and no database driver. Check that the packages install in your Wrangler version (newer setups use `pywrangler` with a `pyproject.toml` that lists `requirements.txt` dependencies).
+- Cloudinary calls are plain HTTPS through httpx (no SDK). Test an upload in `wrangler dev`.
 - Workers limit CPU time per request. The heavy work runs inside Postgres functions, so requests are short.
 - Smoke test after deploy: `curl https://<worker>/health`, then sign in through the frontend and record a collection.
 
@@ -72,4 +74,4 @@ To publish a **public demo** with no backend, deploy with `VITE_DEMO_MODE=true`.
 - [ ] `CORS_ORIGINS` lists only your real frontend origin(s)
 - [ ] Service-role key exists only in API secrets
 - [ ] Supabase backups / PITR enabled
-- [ ] Drive folder shared only with the service account and the committee
+- [ ] `CLOUDINARY_URL` exists only in API secrets; Cloudinary console access limited to the treasurer/admin

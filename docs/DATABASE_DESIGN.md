@@ -19,7 +19,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
                         │         │                         ├─< auctions ─< auction_bids
                         │       roles                       ├─< expense_categories ─< expenses ─< approvals
                         │                                   ├─< transactions (ledger; source_type + source_id)
-                        └── actor of audit_logs             ├─< file_attachments (Google Drive ids)
+                        └── actor of audit_logs             ├─< file_attachments (Cloudinary keys)
                                                             └─< audit_logs
 ```
 
@@ -40,7 +40,7 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `approvals` | `expense_id`, `decision`, `remarks`, `decided_by` | Rejection requires remarks |
 | `transactions` | `direction` (credit/debit), `amount_paise`, `source_type`, `source_id`, `reference`, `reversal_of` | The ledger |
 | `receipts` | `receipt_number`, `collection_id` / `auction_id`, `status` | Number from a global sequence, per year |
-| `file_attachments` | `entity_type`, `entity_id`, `drive_file_id`, `web_view_link` | Files live in Google Drive |
+| `file_attachments` | `entity_type`, `entity_id`, `drive_file_id`, `web_view_link` | Files live in Cloudinary (private). `drive_file_id` holds the key `cld:<resource_type>:<public_id>:<format>`, and the file is served through `GET /uploads/{id}/file` |
 | `festival_events` | `title`, `kind`, `event_date`, `start_time`, `remind_days_before`, `status`, `carried_from` | Reminders are shown from `event_date − remind_days_before`. Never deleted: done/cancelled |
 | `sponsorships` | `sponsor_name`, `donor_id`, `item`, `kind` (cash/in_kind), `value_paise`, `status` (pledged/fulfilled/cancelled), `carried_from` | Not ledger entries |
 | `audit_logs` | `table_name`, `record_id`, `action`, `old_data`, `new_data`, `changed_fields`, `actor_id` | Written by trigger with `auth.uid()` |

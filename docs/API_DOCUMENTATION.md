@@ -22,7 +22,7 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | 403 | `permission_denied` | Role lacks the permission, or not a member of the festival |
 | 404 | `not_found` | Not found, or hidden by RLS |
 | 409 | `conflict` | Duplicate (reference, phone, membership) or invalid state change |
-| 503 | `not_configured` | Server missing Supabase or Drive settings |
+| 503 | `not_configured` | Server missing Supabase or Cloudinary settings |
 
 ## Endpoints
 
@@ -85,8 +85,10 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | PATCH | `/expenses/categories/{id}` | Any category field | same |
 
 ### Uploads
-| POST | `/uploads` | multipart: `file`, `entity_type` (expense/collection/auction/festival), `entity_id` | JPG, PNG, WEBP, HEIC or PDF, ≤ 10 MB. Stored in Google Drive and recorded in `file_attachments`. |
+| POST | `/uploads` | multipart: `file`, `entity_type` (expense/collection/auction/festival), `entity_id` | JPG, PNG, WEBP, HEIC or PDF, ≤ 10 MB. Photos are shrunk in the browser first. Stored privately in Cloudinary and recorded in `file_attachments`. |
 |---|---|---|---|
+| GET | `/uploads/{id}/file` | | Any member of the file's festival. Streams the file (private, never a public link) |
+| GET | `/uploads/storage` | | `settings.manage`. Cloudinary plan usage: storage, files, credits % |
 
 ### Ledger
 | Method | Path | Body / query | Permission |

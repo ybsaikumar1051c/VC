@@ -18,7 +18,7 @@ import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { expenseService } from '@/services/expenseService'
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, uploadService } from '@/services/uploadService'
+import { ACCEPTED_TYPES, checkFile, uploadService } from '@/services/uploadService'
 import { newIdempotencyKey, percent } from '@/utils/calculations'
 import { formatINR } from '@/utils/currency'
 import { todayISO } from '@/utils/date'
@@ -73,9 +73,9 @@ export default function AddExpense() {
   function addFiles(list: FileList | null) {
     if (!list) return
     const ok = Array.from(list).filter((f) => {
-      if (!ACCEPTED_TYPES.includes(f.type)) return toast.error(`${f.name}: unsupported file type`), false
-      if (f.size > MAX_UPLOAD_BYTES) return toast.error(`${f.name} is over 10 MB`), false
-      return true
+      const problem = checkFile(f)
+      if (problem) toast.error(problem)
+      return !problem
     })
     setFiles((prev) => [...prev, ...ok])
   }
@@ -150,7 +150,7 @@ export default function AddExpense() {
               <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-7 text-center transition hover:border-primary/50 hover:bg-accent/40">
                 <FileText className="h-6 w-6 text-primary" />
                 <span className="text-sm font-medium">Add bill photos or PDF</span>
-                <span className="text-xs text-muted-foreground">Uploaded to Google Drive when you submit</span>
+                <span className="text-xs text-muted-foreground">Uploaded securely when you submit</span>
                 <input type="file" multiple hidden accept={ACCEPTED_TYPES.join(',')} onChange={(e) => addFiles(e.target.files)} />
               </label>
               <AnimatePresence initial={false}>
