@@ -72,5 +72,13 @@ export const uploadService = {
     return url
   },
 
+  /** Delete a file (its uploader or an admin). Also removes it from Cloudinary. */
+  async remove(f: FileAttachment): Promise<void> {
+    await api.delete(`/uploads/${f.id}`)
+    const url = urlCache.get(f.id)
+    urlCache.delete(f.id)
+    url?.then((u) => u.startsWith('blob:') && URL.revokeObjectURL(u)).catch(() => undefined)
+  },
+
   storage: () => http.get<StorageStatus>('/uploads/storage'),
 }

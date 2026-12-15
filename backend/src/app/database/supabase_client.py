@@ -104,6 +104,16 @@ class SupabaseClient:
         )
         return response.json()
 
+    async def delete(self, table: str, token: str, match: Params) -> list[dict[str, Any]]:
+        """Delete matching rows (RLS decides what the user may delete); returns the deleted rows."""
+        response = await self._request(
+            "DELETE",
+            f"{self.rest_url}/{table}",
+            headers=self._headers(token, extra={"Prefer": "return=representation"}),
+            params=match,
+        )
+        return response.json()
+
     async def rpc(self, function: str, token: str, args: dict[str, Any] | None = None) -> Any:
         response = await self._request(
             "POST", f"{self.rest_url}/rpc/{function}", headers=self._headers(token), json=args or {}

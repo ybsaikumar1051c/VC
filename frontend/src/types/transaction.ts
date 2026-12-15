@@ -49,6 +49,7 @@ export interface FileAttachment {
   size_bytes: number | null
   web_view_link: string | null
   thumbnail_link: string | null
+  uploaded_by?: string | null
   created_at: string
 }
 

@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, Download, ExternalLink, FileText, ImageIcon, Loader2, UploadCloud, X } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, FileText, ImageIcon, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Dialog } from '@/components/ui/dialog'
+import { useAuth } from '@/hooks/useAuth'
+import { notifyDataChanged } from '@/hooks/useFetch'
+import { errorMessage } from '@/services/api'
 import { ACCEPTED_TYPES, checkFile, uploadService } from '@/services/uploadService'
 import type { FileAttachment } from '@/types/transaction'
 
@@ -152,6 +156,34 @@ export function FileUpload({
 
 export function AttachmentGrid({ items }: { items: FileAttachment[] }) {
   const [open, setOpen] = useState<FileAttachment | null>(null)
+  const [removing, setRemoving] = useState<FileAttachment | null>(null)
+  const [hidden, setHidden] = useState<string[]>([])
+  const { me, can } = useAuth()
+  const canDelete = (f: FileAttachment) => can('settings.manage') || (!!f.uploaded_by && f.uploaded_by === me?.user.id)
+  items = items.filter((f) => !hidden.includes(f.id))
+  const confirm = (
+    <ConfirmDialog
+      open={!!removing}
+      onOpenChange={(o) => !o && setRemoving(null)}
+      title="Delete this file?"
+      description="This file will be removed for everyone. This can't be undone."
+      confirmLabel="Delete"
+      variant="destructive"
+      onConfirm={async () => {
+        if (!removing) return
+        try {
+          await uploadService.remove(removing)
+          setHidden((h) => [...h, removing.id])
+          setOpen(null)
+          toast.success('File deleted')
+          notifyDataChanged()
+        } catch (err) {
+          toast.error(errorMessage(err))
+          throw err
+        }
+      }}
+    />
+  )
   if (!items.length) return <p className="text-sm text-muted-foreground">No files attached yet.</p>
   return (
     <>
@@ -172,7 +204,8 @@ export function AttachmentGrid({ items }: { items: FileAttachment[] }) {
           </motion.button>
         ))}
       </div>
-      <AttachmentViewer f={open} onClose={() => setOpen(null)} />
+      <AttachmentViewer f={open} onClose={() => setOpen(null)} onDelete={open && canDelete(open) ? () => setRemoving(open) : undefined} />
+      {confirm}
     </>
   )
 }
@@ -211,7 +244,7 @@ function AttachmentThumb({ f }: { f: FileAttachment }) {
   return <img src={url} alt={f.file_name} className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
 }
 
-function AttachmentViewer({ f, onClose }: { f: FileAttachment | null; onClose: () => void }) {
+function AttachmentViewer({ f, onClose, onDelete }: { f: FileAttachment | null; onClose: () => void; onDelete?: () => void }) {
   const { url, failed } = useFileUrl(f)
   const isImage = f?.mime_type?.startsWith('image/') && f.mime_type !== 'image/heic'
   return (
@@ -222,14 +255,27 @@ function AttachmentViewer({ f, onClose }: { f: FileAttachment | null; onClose: (
       description={f?.size_bytes ? formatSize(f.size_bytes) : undefined}
       className="sm:max-w-3xl"
       footer={
-        url ? (
+        url || onDelete ? (
           <>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-destructive/40 px-4 text-sm font-medium text-destructive hover:bg-destructive/10 sm:mr-auto"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            )}
+            {url && (
+            <>
             <a href={url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm font-medium hover:bg-accent">
               <ExternalLink className="h-4 w-4" /> Open in new tab
             </a>
             <a href={url} download={f?.file_name} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
               <Download className="h-4 w-4" /> Download
             </a>
+            </>
+            )}
           </>
         ) : undefined
       }

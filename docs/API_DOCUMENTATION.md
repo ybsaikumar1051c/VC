@@ -102,6 +102,7 @@ Body for both: `{"kind": "chandha" | "expense", "rows": [{"line": 4, "name": "Ra
 | POST | `/uploads` | multipart: `file`, `entity_type` (expense/collection/auction/festival), `entity_id` | JPG, PNG, WEBP, HEIC or PDF, ≤ 10 MB. Photos are shrunk in the browser first. Stored privately in Cloudinary and recorded in `file_attachments`. |
 |---|---|---|---|
 | GET | `/uploads/{id}/file` | | Any member of the file's festival. Streams the file (private, never a public link) |
+| DELETE | `/uploads/{id}` | | The uploader, or `settings.manage`. Deletes the record and the file in Cloudinary. 204 |
 | GET | `/uploads/storage` | | `settings.manage`. Cloudinary plan usage: storage, files, credits % |
 
 ### Ledger

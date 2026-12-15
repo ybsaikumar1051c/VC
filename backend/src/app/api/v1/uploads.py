@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Literal
 
@@ -14,6 +15,7 @@ from app.services import storage_service
 from app.utils.dates import today_ist
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
+log = logging.getLogger(__name__)
 
 TABLES = {"expense": "expenses", "collection": "collections", "auction": "auctions", "festival": "festivals"}
 
@@ -116,3 +118,29 @@ async def attachment_file(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.delete("/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_attachment(
+    attachment_id: str,
+    ctx: FestivalContext = Depends(get_festival_context),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Delete an attached bill/photo: the person who uploaded it, or an admin."""
+    validate_uuid(attachment_id, "file id")
+    match = {"id": f"eq.{attachment_id}", "festival_id": f"eq.{ctx.festival_id}"}
+    row = await db.select_one("file_attachments", ctx.token, {**match, "select": "id,drive_file_id,uploaded_by"})
+    if not row:
+        raise AppError("File not found", status_code=404, code="not_found")
+    if row.get("uploaded_by") != ctx.user.id and not ctx.can(Permission.SETTINGS_MANAGE):
+        raise AppError("Only the person who uploaded this file, or an admin, can delete it.", status_code=403, code="permission_denied")
+    deleted = await db.delete("file_attachments", ctx.token, match)
+    if not deleted:
+        raise AppError("Only the person who uploaded this file, or an admin, can delete it.", status_code=403, code="permission_denied")
+    key = row.get("drive_file_id") or ""
+    if key.startswith("cld:"):
+        try:
+            await storage_service.delete_file(get_settings(), key)
+        except Exception:  # the record is gone; a leftover file only costs storage
+            log.warning("Cloudinary delete failed for attachment %s", attachment_id, exc_info=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

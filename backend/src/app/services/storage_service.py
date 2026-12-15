@@ -177,6 +177,29 @@ async def download_file(settings: Settings, key: str) -> bytes:
     return response.content
 
 
+async def delete_file(settings: Settings, key: str) -> None:
+    """Remove a file from Cloudinary. A file that is already gone counts as deleted."""
+    creds = credentials(settings)
+    resource_type, public_id, _fmt = parse_key(key)
+    params: dict[str, str | int] = {
+        "invalidate": "true",
+        "public_id": public_id,
+        "timestamp": int(time.time()),
+        "type": DELIVERY_TYPE,
+    }
+    signature = sign(params, creds.api_secret)
+    async with http_client(timeout=_timeout()) as http:
+        response = await http.post(
+            f"{API}/{creds.cloud_name}/{resource_type}/destroy",
+            data={**{k: str(v) for k, v in params.items()}, "api_key": creds.api_key, "signature": signature},
+        )
+    if response.status_code >= 300:
+        raise UpstreamError(f"Could not delete the file from Cloudinary: {_error(response)}")
+    result = (response.json() or {}).get("result")
+    if result not in ("ok", "not found"):
+        raise UpstreamError(f"Could not delete the file from Cloudinary: {result}")
+
+
 async def storage_status(settings: Settings) -> dict:
     """Plan usage from Cloudinary's Admin API (credits, storage, bandwidth)."""
     if not settings.cloudinary_url:

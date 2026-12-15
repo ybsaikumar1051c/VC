@@ -142,3 +142,58 @@ def test_pdf_goes_to_raw_and_bad_url_is_rejected(monkeypatch):
         raise AssertionError("expected an error")
     except AppError as exc:
         assert "cloudinary://" in exc.message
+
+
+def test_delete_attachment_uploader_or_admin(client, fake_db, monkeypatch):
+    from tests.conftest import USERS
+
+    deleted_keys = []
+
+    async def fake_delete(settings, key):
+        deleted_keys.append(key)
+
+    monkeypatch.setattr(storage_service, "delete_file", fake_delete)
+    member_id = USERS["member-token"]["id"]
+    treasurer_token = next(t for t, u in USERS.items() if u["role"] == "treasurer")
+    mine = {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "drive_file_id": "cld:image:a:jpg", "uploaded_by": member_id}
+    others = {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "drive_file_id": "cld:image:b:jpg", "uploaded_by": USERS["admin-token"]["id"]}
+    elsewhere = {"id": str(uuid.uuid4()), "festival_id": str(uuid.uuid4()), "drive_file_id": "cld:image:c:jpg", "uploaded_by": member_id}
+    fake_db.tables.setdefault("file_attachments", []).extend([mine, others, elsewhere])
+
+    # someone else's file: not allowed unless admin
+    assert client.delete(f"/api/v1/uploads/{others['id']}", headers=headers("member-token")).status_code == 403
+    assert client.delete(f"/api/v1/uploads/{others['id']}", headers=headers(treasurer_token)).status_code == 403
+    # another festival's file is invisible
+    assert client.delete(f"/api/v1/uploads/{elsewhere['id']}", headers=headers("member-token")).status_code == 404
+    # own file, and an admin deleting someone else's
+    assert client.delete(f"/api/v1/uploads/{mine['id']}", headers=headers("member-token")).status_code == 204
+    assert client.delete(f"/api/v1/uploads/{others['id']}", headers=headers()).status_code == 204
+    left = [r["id"] for r in fake_db.tables["file_attachments"]]
+    assert left == [elsewhere["id"]]
+    assert deleted_keys == ["cld:image:a:jpg", "cld:image:b:jpg"]
+    assert client.delete(f"/api/v1/uploads/{mine['id']}", headers=headers()).status_code == 404
+
+
+def test_cloudinary_destroy_request(monkeypatch):
+    import asyncio
+    from urllib.parse import parse_qs
+
+    import httpx
+
+    from app.core.config import Settings
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["form"] = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        return httpx.Response(200, json={"result": "not found"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    asyncio.run(storage_service.delete_file(Settings(cloudinary_url="cloudinary://123:s3cret@demo"), "cld:raw:vf/f/bill-x.pdf:pdf"))
+    assert seen["path"] == "/v1_1/demo/raw/destroy"
+    form = seen["form"]
+    assert form["public_id"] == "vf/f/bill-x.pdf" and form["type"] == "private" and form["api_key"] == "123"
+    params = {k: v for k, v in form.items() if k not in ("api_key", "signature")}
+    assert form["signature"] == storage_service.sign(params, "s3cret")

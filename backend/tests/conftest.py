@@ -125,6 +125,12 @@ class FakeSupabase:
                 updated.append(copy.deepcopy(row))
         return updated
 
+    async def delete(self, table, token, match):
+        rows = self.tables.get(table, [])
+        gone = [r for r in rows if self._matches(r, dict(match))]
+        self.tables[table] = [r for r in rows if r not in gone]
+        return copy.deepcopy(gone)
+
     async def rpc(self, function, token, args=None):
         self.rpc_calls.append((function, args or {}))
         if function == "update_collection":

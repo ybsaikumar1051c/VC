@@ -38,7 +38,7 @@ If a Chandha was wrong, set it to **Cancelled** or correct the amount from the l
 
 ## Expenses
 
-1. **Add expense**: choose the category, give a title, vendor and amount, and attach a photo of the bill.
+1. **Add expense**: choose the category, give a title, vendor and amount, and attach a photo of the bill. To remove a wrong photo, open it and tap **Delete** (the person who uploaded it, or an admin).
 2. A treasurer or admin **approves** it (or rejects it with a reason). You can't approve your own bill unless you're an admin.
 3. When the money is actually paid, the treasurer picks **Mark paid** and enters how it was paid. Only then does it leave the balance.
 

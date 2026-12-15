@@ -1277,6 +1277,16 @@ route('POST', '/uploads', ({ fid, body }) => {
   })
 })
 
+route('DELETE', '/uploads/:id', ({ fid, params }) => {
+  const i = db.attachments.findIndex((a) => a.id === params[0] && a.festival_id === fid)
+  if (i < 0) fail(404, 'not_found', 'File not found')
+  const row = db.attachments[i]
+  if (row.uploaded_by !== actor && !can(fid, 'settings.manage')) fail(403, 'permission_denied', 'Only the person who uploaded this file, or an admin, can delete it.')
+  db.attachments.splice(i, 1)
+  audit('file_attachments', row, null)
+  return null
+})
+
 // settings -----------------------------------------------------------
 route('GET', '/settings/festivals', ({ userId }) =>
   db.festivals.filter((f) => db.members.some((m) => m.festival_id === f.id && m.user_id === userId && m.is_active)).sort((a, b) => b.year - a.year), { festival: false })
