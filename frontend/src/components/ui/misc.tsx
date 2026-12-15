@@ -77,7 +77,7 @@ export function Tabs<T extends string>({
   id: string
 }) {
   return (
-    <div className={cn('scrollbar-thin flex max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1', className)} role="tablist">
+    <div className={cn('scrollbar-thin flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-muted p-1', className)} role="tablist">
       {options.map((o) => {
         const active = o.value === value
         return (
