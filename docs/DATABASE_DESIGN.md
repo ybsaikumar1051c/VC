@@ -66,7 +66,8 @@ auth.users ─1:1─ users ─┬─< festival_members >─ festivals ─┬─<
 | `dashboard_summary`, `collection_report`, `expense_report`, `balance_sheet` | member | JSON reports computed from the ledger |
 | `start_next_festival` | `settings.manage` | Next year's festival from this one: copies donors (linked), members, budgets, events (dates shifted by the Chavithi date difference) and sponsors (as pledged); closing balance → opening credit |
 | `add_previous_festival` | `settings.manage` | Adds an earlier year before the oldest one; copies donors back and links them |
-| `carry_forward_balance` | `settings.manage` | Last year's closing balance → this year's opening credit (once, `OPEN:` reference) |
+| `carry_forward_balance` | `settings.manage` | Last year's closing balance → this year's opening credit (only while no unreversed opening entry exists, `OPEN:` reference) |
+| `remove_opening_balance` | `settings.manage` | Reverses the opening entry (`REV:` reference), so last year's balance is not carried; can be carried again later |
 | `unlink_previous_festival` | `settings.manage` | Undoes a wrong link: own series again, donor links to that year cleared |
 | `donor_history` | member | One donor across all years (linked by `previous_donor_id` either way and by phone): Chandha, laddu wins, bids, sponsorships. Bids are matched by `bid_is_donor` (donor id, phone, or exact name when the bid's phone is no other donor's) |
 | `link_previous_festival` | `settings.manage` on both | Joins the series and matches donors by phone/name |

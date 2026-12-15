@@ -63,6 +63,7 @@ export default function FestivalSettings() {
   const [addingPrevious, setAddingPreviousState] = useState(params.get('previous') === '1')
   const [linking, setLinking] = useState(false)
   const [carrying, setCarrying] = useState(false)
+  const [uncarrying, setUncarrying] = useState(false)
   const [unlinking, setUnlinking] = useState(false)
   const clearParam = (key: string) => {
     if (params.has(key)) {
@@ -86,7 +87,8 @@ export default function FestivalSettings() {
   const { data: years, reload: reloadYears } = useFetch(() => reportService.comparison(), [festival?.id], { enabled: !!festival })
   const thisYear = years?.find((y) => y.is_current)
   const lastYear = years && thisYear ? years[years.indexOf(thisYear) - 1] : undefined
-  const canCarry = canManage && !!festival?.previous_festival_id && thisYear?.opening_paise === 0 && (lastYear?.balance_paise ?? 0) > 0
+  const carried = (thisYear?.opening_paise ?? 0) > 0
+  const canCarry = canManage && !!festival?.previous_festival_id && !!thisYear && (carried || (lastYear?.balance_paise ?? 0) > 0)
   const seriesYears = groupFestivalYears(me?.memberships ?? []).find((s) => s.years.some((y) => y.festival.id === festival?.id))?.years ?? []
   const allFestivals = festivals ?? me?.memberships.map((m) => m.festival) ?? []
   const previous = allFestivals.find((f) => f.id === festival?.previous_festival_id)
@@ -238,16 +240,19 @@ export default function FestivalSettings() {
                   )
                 })}
               </motion.ul>
-              {canCarry && lastYear && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
-                  <Wallet className="h-5 w-5 text-primary" />
-                  <p className="min-w-0 flex-1">
-                    {lastYear.year} closed with <span className="font-semibold">{formatINR(lastYear.balance_paise)}</span>, but {festival?.year} has no opening balance yet.
-                  </p>
-                  <Button size="sm" onClick={() => setCarrying(true)}>
-                    Carry it forward
-                  </Button>
-                </div>
+              {canCarry && (
+                <label className={cn('flex items-center gap-3 rounded-xl border p-3', carried ? 'border-primary/30 bg-primary/5' : 'bg-muted/30')}>
+                  <Wallet className="h-5 w-5 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">Carry forward previous year's amount</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {carried
+                        ? `${formatINR(thisYear!.opening_paise)} from ${lastYear?.year ?? 'last year'} is this year's opening balance.`
+                        : `${lastYear?.year ?? 'Last year'} closed with ${formatINR(lastYear?.balance_paise ?? 0)}. It is not added to ${festival?.year}.`}
+                    </span>
+                  </span>
+                  <Switch checked={carried} onCheckedChange={(on) => (on ? setCarrying(true) : setUncarrying(true))} aria-label="Carry forward previous year's amount" />
+                </label>
               )}
               {canManage && (
                 <div className="flex flex-wrap gap-2">
@@ -337,7 +342,7 @@ export default function FestivalSettings() {
         open={carrying}
         onOpenChange={setCarrying}
         title={`Carry ${lastYear ? formatINR(lastYear.balance_paise) : 'the balance'} forward?`}
-        description={`${lastYear?.name ?? 'Last year'}'s closing balance is posted once to ${festival?.name ?? 'this year'}'s ledger as the opening balance. It cannot be posted twice.`}
+        description={`${lastYear?.name ?? 'Last year'}'s closing balance is added to ${festival?.name ?? 'this year'}'s ledger as the opening balance. You can switch it off later.`}
         confirmLabel="Carry forward"
         onConfirm={async () => {
           try {
@@ -349,6 +354,24 @@ export default function FestivalSettings() {
             toast.error(errorMessage(e))
           }
           setCarrying(false)
+        }}
+      />
+      <ConfirmDialog
+        open={uncarrying}
+        onOpenChange={setUncarrying}
+        title={`Don't carry ${thisYear ? formatINR(thisYear.opening_paise) : 'the balance'} forward?`}
+        description={`${festival?.name ?? 'This year'} starts from ₹0 instead. A reversal entry cancels the opening balance in the ledger, so the history stays complete. You can switch it back on later.`}
+        confirmLabel="Don't carry forward"
+        onConfirm={async () => {
+          try {
+            const r = await memberService.removeCarryForward()
+            notifyDataChanged()
+            reloadYears()
+            toast.success(`${formatINR(r.removed_paise)} no longer carried forward`)
+          } catch (e) {
+            toast.error(errorMessage(e))
+          }
+          setUncarrying(false)
         }}
       />
       <ConfirmDialog

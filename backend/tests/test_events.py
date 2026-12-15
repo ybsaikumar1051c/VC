@@ -80,6 +80,14 @@ def test_carry_forward_balance(client, fake_db):
     assert client.post("/api/v1/settings/festival/carry-forward", headers=headers("member-token")).status_code == 403
 
 
+def test_remove_opening_balance(client, fake_db):
+    fake_db.rpc_results["remove_opening_balance"] = 250500
+    res = client.post("/api/v1/settings/festival/carry-forward/remove", headers=headers())
+    assert res.status_code == 200 and res.json() == {"removed_paise": 250500}
+    assert fake_db.rpc_calls[-1] == ("remove_opening_balance", {"p_festival": FESTIVAL_ID})
+    assert client.post("/api/v1/settings/festival/carry-forward/remove", headers=headers("member-token")).status_code == 403
+
+
 def test_unlink_previous_year(client, fake_db):
     assert client.post("/api/v1/settings/festival/unlink-previous", headers=headers("treasurer-token")).status_code == 403
     assert client.post("/api/v1/settings/festival/unlink-previous", headers=headers()).status_code == 200

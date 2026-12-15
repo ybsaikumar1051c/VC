@@ -48,6 +48,12 @@ async def carry_forward_balance(ctx: FestivalContext = Depends(require(Permissio
     return await member_service.carry_forward_balance(db, ctx)
 
 
+@router.post("/settings/festival/carry-forward/remove")
+async def remove_opening_balance(ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)), db: SupabaseClient = Depends(get_db)):
+    """Don't carry last year's balance: reverse this festival's opening balance entry."""
+    return await member_service.remove_opening_balance(db, ctx)
+
+
 @router.post("/settings/festival/link-previous")
 async def link_previous_festival(
     payload: FestivalLink,

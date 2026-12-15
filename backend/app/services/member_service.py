@@ -186,6 +186,12 @@ async def carry_forward_balance(db: SupabaseClient, ctx: FestivalContext) -> dic
     return {"carried_paise": amount}
 
 
+async def remove_opening_balance(db: SupabaseClient, ctx: FestivalContext) -> dict[str, Any]:
+    """Reverse the opening balance entry (the ledger keeps both entries)."""
+    amount = await db.rpc("remove_opening_balance", ctx.token, {"p_festival": ctx.festival_id})
+    return {"removed_paise": amount}
+
+
 async def link_previous_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalLink) -> dict[str, Any]:
     previous = validate_uuid(payload.previous_festival_id, "festival id")
     return await db.rpc("link_previous_festival", ctx.token, {"p_festival": ctx.festival_id, "p_previous": previous})

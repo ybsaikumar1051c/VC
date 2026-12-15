@@ -60,7 +60,7 @@ Set budgets per category under **Expenses → Categories** to see spending again
 The same festival comes round every year with mostly the same donors, so you don't re-enter them.
 
 1. In **Settings → Festival**, tap **Start next year**. The name, year and dates are filled in one year ahead. Change them if needed, and set the Chavithi date when it's known.
-2. Choose what to carry forward: the **donor list**, the **closing balance** (posted once as the new opening balance), the **committee** with their roles, and the **expense categories and budgets**.
+2. Choose what to carry forward: the **donor list**, the **closing balance** (posted as the new opening balance; you can switch it off or on later with **Carry forward previous year's amount** under Festival years), the **committee** with their roles, and the **expense categories and budgets**.
 3. Last year's festival stays exactly as it was. Switch between years from the festival menu at the top.
 
 Afterwards:

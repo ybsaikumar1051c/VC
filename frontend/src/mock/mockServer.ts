@@ -1227,12 +1227,22 @@ route('POST', '/settings/festival/previous', ({ fid, body }) => {
 route('POST', '/settings/festival/carry-forward', ({ fid }) => {
   const cur = db.festivals.find((f) => f.id === fid)!
   if (!cur.previous_festival_id) fail(400, 'bad_request', 'Link the previous year first.')
-  if (db.transactions.some((t) => t.festival_id === fid && t.source_type === 'opening')) fail(400, 'bad_request', 'This festival already has an opening balance.')
+  if (liveOpening(fid)) fail(400, 'bad_request', 'This festival already has an opening balance.')
   const prev = db.festivals.find((f) => f.id === cur.previous_festival_id)!
   const amount = Math.max(0, balanceOf(prev.id).balance_paise)
   if (!amount) fail(400, 'bad_request', `${prev.name} closed with no balance to carry forward.`)
-  postLedger(fid, 'credit', amount, 'opening', fid, `OPEN:${fid}`, `Closing balance carried forward from ${prev.name}`, null)
+  const n = db.transactions.filter((t) => t.festival_id === fid && t.source_type === 'opening').length
+  postLedger(fid, 'credit', amount, 'opening', fid, n ? `OPEN:${fid}:${n + 1}` : `OPEN:${fid}`, `Closing balance carried forward from ${prev.name}`, null)
   return { carried_paise: amount }
+}, { perm: 'settings.manage' })
+function liveOpening(fid: string) {
+  return db.transactions.find((t) => t.festival_id === fid && t.source_type === 'opening' && !db.transactions.some((r) => r.reversal_of === t.id))
+}
+route('POST', '/settings/festival/carry-forward/remove', ({ fid }) => {
+  const t = liveOpening(fid)
+  if (!t) fail(400, 'bad_request', 'This festival has no opening balance to remove.')
+  postLedger(fid, 'debit', t!.amount_paise, 'reversal', fid, `REV:${t!.id}`, "Reversal: previous year's balance not carried forward", null, t!.id)
+  return { removed_paise: t!.amount_paise }
 }, { perm: 'settings.manage' })
 
 // events & sponsors ----------------------------------------------------

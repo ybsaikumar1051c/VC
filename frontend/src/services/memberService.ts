@@ -55,6 +55,8 @@ export const memberService = {
   addPreviousFestival: (body: PreviousFestivalInput) => http.post<Festival>('/settings/festival/previous', body),
   /** Post last year's closing balance as this year's opening balance. */
   carryForward: () => http.post<{ carried_paise: number }>('/settings/festival/carry-forward'),
+  /** Don't carry it: reverse this year's opening balance entry. */
+  removeCarryForward: () => http.post<{ removed_paise: number }>('/settings/festival/carry-forward/remove'),
   /** Undo a wrong previous-year link. */
   unlinkPreviousFestival: () => http.post<Festival>('/settings/festival/unlink-previous'),
   linkPreviousFestival: (previous_festival_id: string) => http.post<Festival>('/settings/festival/link-previous', { previous_festival_id }),
