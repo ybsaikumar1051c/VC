@@ -48,13 +48,6 @@ class Settings(BaseModel):
     cloudinary_url: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024
     auth_cache_seconds: int = 60
-    # WhatsApp Business Cloud API (automatic sending). Server-only secrets.
-    whatsapp_phone_number_id: str = ""
-    whatsapp_access_token: str = ""
-    whatsapp_business_account_id: str = ""
-    whatsapp_api_version: str = "v23.0"
-    whatsapp_verify_token: str = ""
-    whatsapp_app_secret: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -63,10 +56,6 @@ class Settings(BaseModel):
     @property
     def uploads_enabled(self) -> bool:
         return bool(self.cloudinary_url)
-
-    @property
-    def whatsapp_enabled(self) -> bool:
-        return bool(self.whatsapp_phone_number_id and self.whatsapp_access_token)
 
 
 @lru_cache
@@ -81,10 +70,4 @@ def get_settings() -> Settings:
         cors_origins=origins,
         cloudinary_url=_env("CLOUDINARY_URL"),
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024))),
-        whatsapp_phone_number_id=_env("WHATSAPP_PHONE_NUMBER_ID"),
-        whatsapp_access_token=_env("WHATSAPP_ACCESS_TOKEN"),
-        whatsapp_business_account_id=_env("WHATSAPP_BUSINESS_ACCOUNT_ID"),
-        whatsapp_api_version=_env("WHATSAPP_API_VERSION", "v23.0") or "v23.0",
-        whatsapp_verify_token=_env("WHATSAPP_VERIFY_TOKEN"),
-        whatsapp_app_secret=_env("WHATSAPP_APP_SECRET"),
     )

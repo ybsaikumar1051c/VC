@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { AlertTriangle, Check, CheckCircle2, CheckCheck, Copy, Info, Loader2, Phone, RotateCcw, Search, Send, Settings2, Users, UsersRound, Zap } from 'lucide-react'
+import { Check, CheckCircle2, Copy, Info, Phone, RotateCcw, Search, Send, Settings2, Users, UsersRound } from 'lucide-react'
 import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { EmptyState } from '@/components/common/EmptyState'
 import { WhatsAppIcon } from '@/components/messages/ContactButtons'
 import { Badge } from '@/components/ui/badge'
-import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input, Textarea } from '@/components/ui/input'
@@ -21,7 +20,6 @@ import { cn } from '@/lib/utils'
 import {
   PLACEHOLDERS,
   TEMPLATE_INFO,
-  apiTemplate,
   baseVars,
   fillTemplate,
   openWhatsApp,
@@ -36,10 +34,8 @@ import { auctionService } from '@/services/auctionService'
 import { collectionService } from '@/services/collectionService'
 import { donorService } from '@/services/donorService'
 import { eventService } from '@/services/eventService'
-import { errorMessage } from '@/services/api'
-import { SEND_BATCH, apiVars, useWhatsAppApi, whatsappService, type SendResult, type WhatsAppMessage } from '@/services/whatsappService'
 import { formatINR } from '@/utils/currency'
-import { formatDateTime, todayISO } from '@/utils/date'
+import { todayISO } from '@/utils/date'
 
 interface Recipient {
   key: string
@@ -153,16 +149,6 @@ export default function Messages() {
     })
   }
 
-  // Automatic sending (WhatsApp Business API), when it is set up and this message has an approved template.
-  const api = useWhatsAppApi()
-  const mapped = apiTemplate(festival, kind)
-  const autoReady = api.ready && Boolean(mapped)
-  const [results, setResults] = useState<Map<string, SendResult>>(new Map())
-  const [autoOpen, setAutoOpen] = useState(false)
-  const [auto, setAuto] = useState<{ done: number; total: number; sent: number; failed: number; running: boolean } | null>(null)
-  useEffect(() => setResults(new Map()), [campaign])
-  const log = useFetch(() => whatsappService.messages(30), [], { enabled: api.ready })
-
   const messageFor = (r: Recipient) => fillTemplate(template, { ...shared, name: r.name, ...r.vars })
   const send = (r: Recipient) => {
     const url = waLink(r.phone, messageFor(r))
@@ -171,39 +157,6 @@ export default function Messages() {
     markSent(r.key)
   }
   const nextUp = selected.find((r) => !sent.has(r.key))
-  const toSend = selected.filter((r) => !sent.has(r.key))
-
-  const runAuto = async () => {
-    const people = toSend
-    setAuto({ done: 0, total: people.length, sent: 0, failed: 0, running: true })
-    let sentN = 0
-    let failedN = 0
-    for (let i = 0; i < people.length; i += SEND_BATCH) {
-      const batch = people.slice(i, i + SEND_BATCH)
-      try {
-        const res = await whatsappService.send(
-          kind,
-          batch.map((r) => ({ name: r.name, phone: r.phone ?? '', vars: apiVars({ ...shared, name: r.name, ...r.vars }) })),
-        )
-        setResults((prev) => {
-          const next = new Map(prev)
-          res.results.forEach((x, j) => next.set(batch[j].key, x))
-          return next
-        })
-        res.results.forEach((x, j) => x.ok && markSent(batch[j].key))
-        sentN += res.sent
-        failedN += res.failed
-        setAuto({ done: i + batch.length, total: people.length, sent: sentN, failed: failedN, running: true })
-      } catch (e) {
-        toast.error(errorMessage(e))
-        break
-      }
-    }
-    setAuto((a) => (a ? { ...a, running: false } : a))
-    log.reload()
-    if (sentN) toast.success(`${sentN} message${sentN === 1 ? '' : 's'} sent on WhatsApp${failedN ? `, ${failedN} failed` : ''}`)
-  }
-  const failedHere = selected.filter((r) => results.get(r.key) && !results.get(r.key)!.ok)
   const sentCount = selected.filter((r) => sent.has(r.key)).length
   const preview = selected[0] ?? reachable[0]
 
@@ -229,17 +182,10 @@ export default function Messages() {
 
       <div className="flex items-start gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-900 dark:text-emerald-200">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
-        {api.ready ? (
-          <p>
-            <b>Automatic sending is on</b> ({api.status?.phone}): messages that have an approved template go out straight from the app with <b>Send automatically</b>.
-            Meta charges per message. The free one-by-one buttons still work for everything.
-          </p>
-        ) : (
         <p>
           Free, using WhatsApp click-to-chat: each message opens in WhatsApp already written, and you tap <b>Send</b>. WhatsApp doesn't allow free automatic bulk sending.
           For greetings and invites to a big list, use <b>Send to a group</b> with a WhatsApp group or broadcast list.
         </p>
-        )}
       </div>
 
       <Card>
@@ -356,39 +302,11 @@ export default function Messages() {
                 />
               )}
             </div>
-            {api.ready && selected.length > 0 && (
-              autoReady ? (
-                <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-                  <p className="text-sm font-medium">
-                    <Zap className="mr-1.5 inline h-4 w-4 align-[-3px] text-emerald-600" />
-                    Automatic · template <code className="break-all text-xs">{mapped!.name}</code>
-                  </p>
-                  {toSend.length > 0 ? (
-                    <Button className="w-full bg-emerald-700 text-white hover:bg-emerald-800" size="lg" onClick={() => { setAuto(null); setAutoOpen(true) }} disabled={needsPick}>
-                      <Zap className="h-5 w-5" /> Send automatically to {toSend.length}
-                    </Button>
-                  ) : (
-                    <p className="text-center text-sm text-muted-foreground">Everyone selected has been sent this message today.</p>
-                  )}
-                  {failedHere.length > 0 && (
-                    <p className="flex items-center gap-1.5 text-xs text-destructive">
-                      <AlertTriangle className="h-3.5 w-3.5" /> {failedHere.length} could not be sent: see the list below. Try them one by one.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="rounded-xl bg-muted/50 p-2.5 text-xs text-muted-foreground">
-                  <Zap className="mr-1 inline h-3.5 w-3.5" />
-                  To send this message automatically, choose its approved template in{' '}
-                  {can('settings.manage') ? <Link to="/settings/general#whatsapp-api" className="font-medium underline">Settings → Automatic WhatsApp</Link> : 'Settings (ask an admin)'}.
-                </p>
-              )
-            )}
             {selected.length > 0 && (
               <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium">
-                    {sentCount} of {selected.length} sent
+                    {sentCount} of {selected.length} opened in WhatsApp
                   </span>
                   {sentCount > 0 && (
                     <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { localStorage.removeItem(campaign); setSent(new Set()) }}>
@@ -457,14 +375,9 @@ export default function Messages() {
                           {r.note && <span className="truncate"> · {r.note}</span>}
                         </p>
                       </div>
-                      {results.get(r.key) && !results.get(r.key)!.ok && !done && (
-                        <Badge variant="destructive" title={results.get(r.key)!.error ?? ''} className="max-w-[9rem] truncate sm:max-w-[14rem]">
-                          <AlertTriangle /> {results.get(r.key)!.error ?? 'Failed'}
-                        </Badge>
-                      )}
                       {done ? (
                         <button type="button" onClick={() => markSent(r.key, false)} title="Mark as not sent">
-                          <Badge variant="success">{results.get(r.key)?.ok ? <Zap /> : <Check />} Sent</Badge>
+                          <Badge variant="success"><Check /> Sent</Badge>
                         </button>
                       ) : (
                         <Button size="sm" variant="outline" onClick={() => send(r)} disabled={!on || needsPick} aria-label={`Send to ${r.name}`}>
@@ -479,111 +392,6 @@ export default function Messages() {
           </CardContent>
         </Card>
       </div>
-
-      {api.ready && <AutoLog messages={log.data ?? []} loading={log.loading} />}
-
-      <Dialog
-        open={autoOpen}
-        onOpenChange={(o) => !auto?.running && setAutoOpen(o)}
-        title={auto ? (auto.running ? 'Sending on WhatsApp…' : 'Done') : `Send automatically to ${toSend.length}?`}
-        description={
-          auto
-            ? `${auto.sent} sent${auto.failed ? ` · ${auto.failed} failed` : ''} of ${auto.total}`
-            : `WhatsApp sends the approved template "${mapped?.name}" (${mapped?.language}) to each person. Meta charges for every message.`
-        }
-        footer={
-          auto ? (
-            <Button onClick={() => setAutoOpen(false)} disabled={auto.running}>
-              {auto.running ? <Loader2 className="animate-spin" /> : <Check />} {auto.running ? 'Please wait' : 'Close'}
-            </Button>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setAutoOpen(false)}>Cancel</Button>
-              <Button className="bg-emerald-700 text-white hover:bg-emerald-800" onClick={runAuto}>
-                <Zap /> Send {toSend.length} message{toSend.length === 1 ? '' : 's'}
-              </Button>
-            </>
-          )
-        }
-      >
-        {auto ? (
-          <div className="space-y-3">
-            <Progress value={auto.total ? (auto.done / auto.total) * 100 : 0} barClassName="bg-emerald-600" />
-            {!auto.running && failedHere.length > 0 && (
-              <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
-                {failedHere.map((r) => (
-                  <li key={r.key} className="flex gap-2">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                    <span><b>{r.name}</b>: {results.get(r.key)?.error}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : (
-          mapped && toSend[0] && (
-            <div className="space-y-2 text-sm">
-              <p className="text-muted-foreground">Values for {toSend[0].name}:</p>
-              <ul className="space-y-1 rounded-xl bg-muted/50 p-3 font-mono text-xs">
-                {mapped.params.map((p, i) => (
-                  <li key={i}>
-                    {`{{${i + 1}}}`} = {apiVars({ ...shared, name: toSend[0].name, ...toSend[0].vars })[p] ?? '-'}
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-muted-foreground">Changes in box 2 are not used here: WhatsApp only sends the words Meta approved.</p>
-            </div>
-          )
-        )}
-      </Dialog>
     </Page>
-  )
-}
-
-const STATUS_BADGE: Record<WhatsAppMessage['status'], { variant: 'muted' | 'info' | 'success' | 'destructive'; label: string }> = {
-  sent: { variant: 'muted', label: 'Sent' },
-  delivered: { variant: 'info', label: 'Delivered' },
-  read: { variant: 'success', label: 'Read' },
-  failed: { variant: 'destructive', label: 'Failed' },
-}
-
-function AutoLog({ messages, loading }: { messages: WhatsAppMessage[]; loading: boolean }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CheckCheck className="h-5 w-5 text-emerald-600" /> Sent automatically
-        </CardTitle>
-        <CardDescription>The latest messages sent by the app, with what WhatsApp reports back.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="h-14 animate-pulse rounded-xl bg-muted" />
-        ) : !messages.length ? (
-          <p className="text-sm text-muted-foreground">Nothing sent automatically yet.</p>
-        ) : (
-          <ul className="max-h-96 divide-y overflow-y-auto rounded-xl border">
-            {messages.map((m) => {
-              const b = STATUS_BADGE[m.status]
-              return (
-                <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {m.recipient_name || `+${m.to_phone}`}{' '}
-                      <span className="font-normal text-muted-foreground">· {m.kind === 'test' ? 'Test' : TEMPLATE_INFO[m.kind].label}</span>
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      +{m.to_phone} · {formatDateTime(m.created_at)}
-                      {m.error ? ` · ${m.error}` : ''}
-                    </p>
-                  </div>
-                  <Badge variant={b.variant}>{b.label}</Badge>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   )
 }

@@ -88,9 +88,9 @@ Add the pratishtapana, laddu auction, cultural nights, procession and committee 
 
 Record who sponsors the idol, annadanam, lighting or flowers, in cash or in kind. Mark each one **fulfilled** when done. Next year, everyone is carried over as **To confirm**. Cash from a sponsor is recorded as Chandha (the **Record as Chandha** button does this), so the ledger stays the single record of money.
 
-## WhatsApp messages
+## WhatsApp messages (free)
 
-By default the app uses WhatsApp click-to-chat. It writes the message, WhatsApp opens with it ready, and you tap **Send**. There is no cost. Automatic sending is optional (see below).
+The app uses WhatsApp click-to-chat. It writes the message, WhatsApp opens with it ready, and you tap **Send**. There is no cost, and nothing is sent automatically.
 
 - **Call and WhatsApp buttons** are on every Chandha row, Chandha details, Donors, the donor profile, and the auction winner and bidders. WhatsApp opens a box with the right message already picked: **Thank you** for collected Chandha, **Payment reminder** for pending, **Auction winner** for unpaid laddu winners. Pick another message or change the words before sending.
 - **Manage → WhatsApp messages** sends to many people:
@@ -99,15 +99,6 @@ By default the app uses WhatsApp click-to-chat. It writes the message, WhatsApp 
   3. Tap **Send to <name>**. WhatsApp opens; send it, come back, and tap again for the next person. The progress bar remembers who got the message today.
   4. For a greeting, event or live auction, **Send to a group** sends one message to a WhatsApp group or broadcast list.
 - **Templates** (admins): **Settings → General → WhatsApp message templates**. Start from English or తెలుగు, edit the words, and set the signature and the UPI ID shown in payment reminders. Words in {curly brackets} like {name}, {amount}, {festival}, {receipt}, {item}, {bid}, {event}, {date}, {time}, {place} and {upi} are filled in. A line is left out when its value is empty. Everyone on the committee uses the saved texts.
-
-### Automatic WhatsApp (optional, paid)
-
-With a WhatsApp Business number (Meta's WhatsApp Business Cloud API), the app can send messages itself instead of opening WhatsApp for each person.
-
-- **Set up** (whoever runs the API): put `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` in the API settings (`backend/.env` or Worker secrets), plus `WHATSAPP_BUSINESS_ACCOUNT_ID` to pick templates from a list. Use a permanent System User token: the temporary token from API Setup stops working after 24 hours. Never paste the token into the app or a chat.
-- **Templates**: WhatsApp only lets businesses start a chat with a template Meta has approved. Create them in WhatsApp Manager with numbered values, for example `Namaste {{1}} garu, thank you for your Chandha of {{2}} for {{3}}.` Then in **Settings → General → Automatic WhatsApp**, pick the template for each message and choose what goes in {{1}}, {{2}}… (Name, Amount, Festival…). **Send hello_world** checks that everything works.
-- **Sending**: on **WhatsApp messages**, a message with a template shows **Send automatically to N**. Check the values in the confirm box and send. Each person gets a Sent tick or the reason it failed. The WhatsApp box on a Chandha row has **Send automatically** too. **Sent automatically** at the bottom shows Sent → Delivered → Read when delivery reports are set up (`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, and the webhook URL `https://<your API>/api/v1/whatsapp/webhook` in the Meta app).
-- **Cost and limits**: Meta charges for each template message. Meta's test number can only send to the up to 5 numbers added under API Setup. A new business number starts with a daily limit that grows as you send good-quality messages.
 
 ## Import from Excel
 

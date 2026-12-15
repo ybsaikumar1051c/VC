@@ -29,11 +29,6 @@ npx wrangler secret put SUPABASE_URL
 npx wrangler secret put SUPABASE_ANON_KEY
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put CLOUDINARY_URL                  # optional, for uploads
-npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID        # optional, automatic WhatsApp
-npx wrangler secret put WHATSAPP_ACCESS_TOKEN           # optional (permanent System User token)
-npx wrangler secret put WHATSAPP_BUSINESS_ACCOUNT_ID    # optional, lists templates in Settings
-npx wrangler secret put WHATSAPP_VERIFY_TOKEN           # optional, delivery-report webhook
-npx wrangler secret put WHATSAPP_APP_SECRET             # optional, webhook signature check
 # edit CORS_ORIGINS in wrangler.toml to your Vercel URL
 npx wrangler dev        # test locally first
 npx wrangler deploy
@@ -80,4 +75,3 @@ To publish a **public demo** with no backend, deploy with `VITE_DEMO_MODE=true`.
 - [ ] Service-role key exists only in API secrets
 - [ ] Supabase backups / PITR enabled
 - [ ] `CLOUDINARY_URL` exists only in API secrets; Cloudinary console access limited to the treasurer/admin
-- [ ] WhatsApp token (if used) is a System User token stored only in API secrets; the webhook has `WHATSAPP_APP_SECRET` set

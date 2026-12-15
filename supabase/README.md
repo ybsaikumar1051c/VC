@@ -22,7 +22,8 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `016_edit_expense.sql` | edit bills, back to pending, reverse a paid bill |
 | `017_import_records.sql` | `import_records`: import Chandha (donors matched or created, any year) or bills from a sheet; preview = same run rolled back |
 | `019_message_templates.sql` | `festivals.message_templates` (jsonb): the committee's WhatsApp texts |
-| `020_whatsapp_api.sql` | Automatic WhatsApp (Business Cloud API): `festivals.whatsapp_api_templates` (approved Meta template per message), the `whatsapp_messages` log, and `whatsapp_status_update()` for delivery reports (service key only) |
+| `020_whatsapp_api.sql` | Automatic WhatsApp sending (Business Cloud API): template mapping, message log, delivery-report function. Removed again by 021 |
+| `021_remove_whatsapp_api.sql` | Removes everything 020 added (the app uses free click-to-chat only) |
 | `018_import_known_donor.sql` | Import: a donor found by phone gets the Chandha under the name already saved (receipt too); preview shows `matched_by` / `saved_as` |
 
 ## Apply

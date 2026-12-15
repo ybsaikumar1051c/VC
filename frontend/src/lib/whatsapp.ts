@@ -69,12 +69,6 @@ export const DEFAULT_TEMPLATES: Record<Lang, Record<TemplateKey, string>> = {
   },
 }
 
-/** The approved Meta template chosen for automatic sending of this message, if any. */
-export function apiTemplate(festival: Festival | null | undefined, key: TemplateKey) {
-  const t = festival?.whatsapp_api_templates?.[key]
-  return t?.name ? t : null
-}
-
 export function messageSettings(festival: Festival | null | undefined): MessageSettings {
   return (festival?.message_templates ?? {}) as MessageSettings
 }

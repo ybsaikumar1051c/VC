@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlencode
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auctions, auth, collections, dashboard, donors, events, expenses, imports, members, reports, settings, transactions, uploads, whatsapp
+from app.api.v1 import auctions, auth, collections, dashboard, donors, events, expenses, imports, members, reports, settings, transactions, uploads
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
@@ -48,7 +48,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, dashboard, collections, donors, auctions, expenses, transactions, reports, members, uploads, settings, events, imports, whatsapp):
+    for module in (auth, dashboard, collections, donors, auctions, expenses, transactions, reports, members, uploads, settings, events, imports):
         api.include_router(module.router)
     app.include_router(api)
 

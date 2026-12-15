@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, ExternalLink, Loader2, Phone, Zap } from 'lucide-react'
+import { Copy, ExternalLink, Phone } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -8,7 +8,6 @@ import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 import {
   TEMPLATE_INFO,
-  apiTemplate,
   baseVars,
   fillTemplate,
   openWhatsApp,
@@ -18,8 +17,6 @@ import {
   type MessageVars,
   type TemplateKey,
 } from '@/lib/whatsapp'
-import { errorMessage } from '@/services/api'
-import { apiVars, useWhatsAppApi, whatsappService } from '@/services/whatsappService'
 
 /** The WhatsApp mark (speech bubble with a handset). */
 export function WhatsAppIcon({ className }: { className?: string }) {
@@ -94,27 +91,8 @@ export function WhatsAppDialog({
   vars?: MessageVars
   template: TemplateKey
 }) {
-  const { festival, can } = useAuth()
+  const { festival } = useAuth()
   const [key, setKey] = useState<TemplateKey>(template)
-  const api = useWhatsAppApi(open && can('collections.create'))
-  const mapped = apiTemplate(festival, key)
-  const [sending, setSending] = useState(false)
-  const sendAuto = async () => {
-    if (!phone) return
-    setSending(true)
-    try {
-      const res = await whatsappService.send(key, [{ name: name ?? '', phone, vars: apiVars({ ...baseVars(festival), name: name ?? '', ...vars }) }])
-      const r = res.results[0]
-      if (r?.ok) {
-        toast.success(`Sent to ${name ?? phone} on WhatsApp`)
-        onOpenChange(false)
-      } else toast.error(r?.error ?? 'Could not send')
-    } catch (e) {
-      toast.error(errorMessage(e))
-    } finally {
-      setSending(false)
-    }
-  }
   const [text, setText] = useState('')
   const build = (k: TemplateKey) => fillTemplate(templateText(festival, k), { ...baseVars(festival), name: name ?? '', ...vars })
 
@@ -149,11 +127,6 @@ export function WhatsAppDialog({
           >
             <Copy /> Copy
           </Button>
-          {api.ready && mapped && (
-            <Button variant="outline" className="border-emerald-600/40 text-emerald-800 dark:text-emerald-300" disabled={sending} onClick={sendAuto} title={`Sends the approved template ${mapped.name}`}>
-              {sending ? <Loader2 className="animate-spin" /> : <Zap />} Send automatically
-            </Button>
-          )}
           <Button
             className="bg-[#25D366] text-white hover:bg-[#1ebe5b]"
             disabled={!url || !text.trim()}
@@ -186,10 +159,7 @@ export function WhatsAppDialog({
           ))}
         </div>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} aria-label="Message text" className="min-h-[11rem] text-sm leading-relaxed" />
-        <p className="text-xs text-muted-foreground">
-          You can change the words before sending. The committee's templates are under Settings → General.
-          {api.ready && mapped && ' "Send automatically" sends the approved WhatsApp template instead of these words.'}
-        </p>
+        <p className="text-xs text-muted-foreground">You can change the words before sending. The committee's templates are under Settings → General.</p>
       </div>
     </Dialog>
   )

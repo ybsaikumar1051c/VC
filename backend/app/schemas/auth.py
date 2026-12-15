@@ -10,7 +10,6 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 from app.core.permissions import ALL_PERMISSIONS, WILDCARD
 from app.models.festival import Festival
 from app.models.user import UserProfile
-from app.schemas.whatsapp import TemplateMapping, clean_api_templates
 
 
 class Membership(BaseModel):
@@ -132,13 +131,6 @@ class FestivalUpdate(BaseModel):
     end_date: date | None = None
     # WhatsApp texts (see MESSAGE_KEYS); missing keys use the app defaults.
     message_templates: dict[str, str] | None = None
-    # WhatsApp Business API: approved Meta template per message kind.
-    whatsapp_api_templates: dict[str, TemplateMapping] | None = None
-
-    @field_validator("whatsapp_api_templates")
-    @classmethod
-    def _api_templates(cls, value):
-        return clean_api_templates(value)
 
     @field_validator("message_templates")
     @classmethod
