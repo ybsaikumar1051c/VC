@@ -53,3 +53,24 @@ def test_invalid_payment_mode(client):
     auction = _create_auction(client).json()
     response = client.post(f"/api/v1/auctions/{auction['id']}/payment", headers=headers(), json={"payment_mode": "bitcoin"})
     assert response.status_code == 422
+
+
+def test_bid_links_only_a_donor_of_this_festival(client, fake_db):
+    import uuid
+
+    from tests.conftest import FESTIVAL_ID
+
+    auction = _create_auction(client).json()
+    mine = {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "full_name": "Srinivas Rao", "phone": "9848012345"}
+    other = {"id": str(uuid.uuid4()), "festival_id": str(uuid.uuid4()), "full_name": "Someone Else"}
+    fake_db.tables.setdefault("donors", []).extend([mine, other])
+    url = f"/api/v1/auctions/{auction['id']}/bids"
+    bad = client.post(url, headers=headers("member-token"), json={"bidder_name": "Someone Else", "amount_paise": 150000, "donor_id": other["id"]})
+    assert bad.status_code == 422
+    ok = client.post(
+        url,
+        headers=headers("member-token"),
+        json={"bidder_name": "Srinivas Rao", "amount_paise": 150000, "donor_id": mine["id"], "bidder_phone": mine["phone"]},
+    )
+    assert ok.status_code == 201, ok.text
+    assert fake_db.tables["auction_bids"][-1]["donor_id"] == mine["id"]

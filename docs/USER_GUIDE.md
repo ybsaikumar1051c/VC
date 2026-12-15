@@ -30,7 +30,7 @@ If a Chandha was wrong, set it to **Cancelled** or correct the amount from the l
 ## Laddu auction
 
 1. **Laddu Auction → New auction**: set the item (for example "Ganesh Laddu 11 kg") and the base price.
-2. The **live screen** shows the current highest bid in large type, which works well on a projector. Enter the bidder's name and amount, or use +₹500 / +₹1,000 for quick raises. A bid must be higher than the current highest.
+2. The **live screen** shows the current highest bid in large type, which works well on a projector. Start typing the bidder's name: matching donors appear, and picking one links the bid to that donor so a win shows on their profile. For someone who isn't a donor, just type the name and press Enter. Then enter the amount, or use +₹500 / +₹1,000 for quick raises. A bid must be higher than the current highest.
 3. Tap **Close auction** to declare the winner.
 4. When the winner pays, the treasurer taps **Record payment**. A receipt is issued and the amount enters the ledger.
 

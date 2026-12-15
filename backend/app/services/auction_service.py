@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.dependencies import FestivalContext, validate_uuid
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.database.supabase_client import SupabaseClient
 from app.schemas.auction import AuctionCreate, AuctionPayment, BidCreate
 from app.schemas.common import Page
@@ -98,6 +98,14 @@ async def place_bid(db: SupabaseClient, ctx: FestivalContext, auction_id: str, p
     validate_uuid(auction_id)
     await get_auction(db, ctx, auction_id)  # 404 if not in this festival
     reference = make_reference("bid", idempotency_key)
+    if payload.donor_id:
+        # A bid may only be linked to a donor of this festival (it shows on their history).
+        validate_uuid(payload.donor_id, "donor id")
+        donor = await db.select_one(
+            "donors", ctx.token, {"id": f"eq.{payload.donor_id}", "festival_id": f"eq.{ctx.festival_id}", "select": "id"}
+        )
+        if not donor:
+            raise AppError("Donor does not belong to this festival", status_code=422, code="validation_error")
     data = {
         "auction_id": auction_id,
         "bidder_name": payload.bidder_name.strip(),

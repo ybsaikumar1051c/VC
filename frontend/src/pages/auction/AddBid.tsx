@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, Crown, Gavel, Maximize2, Minimize2 } from 'lucide-react'
+import { ArrowLeft, Crown, Gavel, Link2, Maximize2, Minimize2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
@@ -11,15 +11,16 @@ import { AnimatedAmount } from '@/components/common/Motion'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { AmountInput } from '@/components/forms/AmountInput'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/misc'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { usePermissions } from '@/hooks/usePermissions'
+import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
 import { auctionService } from '@/services/auctionService'
 import { newIdempotencyKey } from '@/utils/calculations'
 import { formatINR } from '@/utils/currency'
 import { timeAgo } from '@/utils/date'
+import { BidderInput, EMPTY_BIDDER, type Bidder } from './BidderInput'
 
 const INCREMENTS = [500, 1000, 2000, 5000] // rupees
 
@@ -31,7 +32,7 @@ export default function AddBid() {
   const { id = '' } = useParams()
   const { can } = usePermissions()
   const { data: a, loading, error, reload, setData } = useFetch(() => auctionService.get(id), [id])
-  const [bidder, setBidder] = useState('')
+  const [bidder, setBidder] = useState<Bidder>(EMPTY_BIDDER)
   const [amount, setAmount] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
@@ -57,10 +58,15 @@ export default function AddBid() {
   if (error || !a) return <ErrorState message={error ?? 'Not found'} onRetry={reload} />
 
   const live = a.status === 'open'
-  const recentNames = [...new Set(a.bids?.map((b) => b.bidder_name) ?? [])].slice(0, 6)
+  // Recent bidders keep their donor link, so a repeat bid stays on the donor's history.
+  const recent: Bidder[] = []
+  for (const b of a.bids ?? []) {
+    if (recent.length < 6 && !recent.some((r) => r.name === b.bidder_name)) recent.push({ name: b.bidder_name, donor_id: b.donor_id, phone: b.bidder_phone })
+  }
 
   async function placeBid() {
-    if (!bidder.trim()) {
+    const name = bidder.name.trim()
+    if (!name) {
       toast.error('Enter the bidder’s name')
       nameRef.current?.focus()
       return
@@ -71,12 +77,12 @@ export default function AddBid() {
     }
     setBusy(true)
     try {
-      const updated = await auctionService.bid(id, { bidder_name: bidder.trim(), amount_paise: amount }, key)
+      const updated = await auctionService.bid(id, { bidder_name: name, amount_paise: amount, donor_id: bidder.donor_id, bidder_phone: bidder.phone }, key)
       setData(updated)
       setFlash((f) => f + 1)
-      toast.success(`${bidder.trim()} bids ${formatINR(amount)}!`)
+      toast.success(`${name} bids ${formatINR(amount)}!`)
       setKey(newIdempotencyKey())
-      setBidder('')
+      setBidder(EMPTY_BIDDER)
       setAmount(amount + INCREMENTS[0] * 100)
       notifyDataChanged()
     } catch (e) {
@@ -156,19 +162,21 @@ export default function AddBid() {
             <div className="space-y-4 rounded-3xl border bg-card p-5 shadow-soft">
               <p className="font-semibold">Record a bid</p>
               <div>
-                <Input
-                  ref={nameRef}
-                  value={bidder}
-                  onChange={(e) => setBidder(e.target.value)}
-                  placeholder="Bidder name"
-                  className="h-12 text-base"
-                  onKeyDown={(e) => e.key === 'Enter' && void placeBid()}
-                />
-                {recentNames.length > 0 && (
+                <BidderInput ref={nameRef} value={bidder} onChange={setBidder} onSubmit={() => void placeBid()} />
+                {recent.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {recentNames.map((n) => (
-                      <button key={n} onClick={() => setBidder(n)} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium hover:bg-accent">
-                        {n}
+                    {recent.map((r) => (
+                      <button
+                        key={r.name}
+                        type="button"
+                        onClick={() => setBidder(r)}
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-accent',
+                          bidder.name === r.name ? 'bg-primary/10 text-primary ring-1 ring-primary/30' : 'bg-muted',
+                        )}
+                      >
+                        {r.donor_id && <Link2 className="h-3 w-3" aria-label="donor" />}
+                        {r.name}
                       </button>
                     ))}
                   </div>
@@ -233,7 +241,10 @@ export default function AddBid() {
                       <p className="truncate text-sm font-semibold">
                         {b.bidder_name} {i === 0 && <Crown className="inline h-3.5 w-3.5 text-amber-500" />}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">{timeAgo(b.created_at)}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {timeAgo(b.created_at)}
+                        {b.donor_id && <span className="ml-1.5 inline-flex items-center gap-0.5 font-medium text-success"><Link2 className="h-3 w-3" aria-hidden /> Donor</span>}
+                      </p>
                     </div>
                     <p className="text-sm font-bold tabular">{formatINR(b.amount_paise)}</p>
                   </motion.li>

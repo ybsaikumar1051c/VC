@@ -912,6 +912,7 @@ route('POST', '/auctions/:id/bids', ({ fid, params, body, idem }) => {
   if (!(idem && db.bids.some((b) => b.reference === reference))) {
     need((body.bidder_name ?? '').trim(), 'Bidder name is required')
     positiveInt(body.amount_paise, 'Bid')
+    if (body.donor_id) need(db.donors.some((d) => d.id === body.donor_id && d.festival_id === fid), 'Donor does not belong to this festival')
     ops.bid(a.id, body.bidder_name.trim(), body.amount_paise, undefined, undefined, { reference, bidder_phone: body.bidder_phone || null, donor_id: body.donor_id || null })
   }
   return auctionView(a, true)
