@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { DEMO_MODE } from '@/lib/config'
 import { resetDemoData } from '@/mock/mockServer'
 import { StorageCard } from '@/components/settings/StorageCard'
+import { MessageTemplatesCard } from '@/components/settings/MessageTemplatesCard'
 import { SettingsTabs } from './Profile'
 
 export default function GeneralSettings() {
@@ -46,6 +47,7 @@ export default function GeneralSettings() {
         </Card>
 
         {can('settings.manage') && <StorageCard />}
+        {can('settings.manage') && <MessageTemplatesCard />}
 
         {DEMO_MODE && (
           <Card className="border-warning/40">

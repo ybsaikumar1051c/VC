@@ -1,0 +1,397 @@
+import { useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Check, CheckCircle2, Copy, Info, Phone, RotateCcw, Search, Send, Settings2, Users, UsersRound } from 'lucide-react'
+import { Page } from '@/components/common/Motion'
+import { PageHeader } from '@/components/common/PageHeader'
+import { EmptyState } from '@/components/common/EmptyState'
+import { WhatsAppIcon } from '@/components/messages/ContactButtons'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input, Textarea } from '@/components/ui/input'
+import { Progress, Tabs } from '@/components/ui/misc'
+import { Select } from '@/components/ui/select'
+import { useAuth } from '@/hooks/useAuth'
+import { useFetch } from '@/hooks/useFetch'
+import { auctionVars, eventVars } from '@/lib/messageVars'
+import { cn } from '@/lib/utils'
+import {
+  PLACEHOLDERS,
+  TEMPLATE_INFO,
+  baseVars,
+  fillTemplate,
+  openWhatsApp,
+  templateText,
+  waLink,
+  waNumber,
+  waShareLink,
+  type MessageVars,
+  type TemplateKey,
+} from '@/lib/whatsapp'
+import { auctionService } from '@/services/auctionService'
+import { collectionService } from '@/services/collectionService'
+import { donorService } from '@/services/donorService'
+import { eventService } from '@/services/eventService'
+import { formatINR } from '@/utils/currency'
+import { todayISO } from '@/utils/date'
+
+interface Recipient {
+  key: string
+  name: string
+  phone: string | null
+  vars: MessageVars
+  note?: string
+}
+
+type Audience = 'all' | 'given' | 'not_given'
+const KINDS: TemplateKey[] = ['thank_you', 'pending', 'festival', 'auction', 'auction_won', 'event', 'custom']
+/** Messages that are the same for everyone can also go to a group or broadcast list. */
+const GROUP_KINDS: TemplateKey[] = ['festival', 'auction', 'event', 'custom']
+
+/** "Namaste {name} garu" → "Namaste" for a group message. */
+function groupText(template: string, vars: MessageVars) {
+  const t = template.replace(/,?\s*\{name\}\s*(garu|గారు|గారికి)?/g, '').replace(/ +([!,.])/g, '$1')
+  return fillTemplate(t, vars)
+}
+
+export default function Messages() {
+  const { festival, festivalId, can } = useAuth()
+  const [kind, setKind] = useState<TemplateKey>('festival')
+  const [audience, setAudience] = useState<Audience>('all')
+  const [eventId, setEventId] = useState<string>('')
+  const [auctionId, setAuctionId] = useState<string>('')
+  const [template, setTemplate] = useState(() => templateText(festival, 'festival'))
+  const [search, setSearch] = useState('')
+  const [unselected, setUnselected] = useState<Set<string>>(new Set())
+
+  const donors = useFetch(() => donorService.list({ page_size: 1000, sort: 'name' }), [])
+  const pending = useFetch(() => collectionService.list({ status: 'pending', page_size: 1000 }), [], { enabled: kind === 'pending' })
+  const events = useFetch(() => eventService.list('upcoming'), [], { enabled: kind === 'event' })
+  const auctions = useFetch(() => auctionService.list({ page_size: 100 }), [], { enabled: kind === 'auction' || kind === 'auction_won' })
+
+  useEffect(() => {
+    setTemplate(templateText(festival, kind))
+    setUnselected(new Set())
+  }, [kind, festival])
+
+  const openAuctions = (auctions.data?.items ?? []).filter((a) => a.status === 'open')
+  const eventList = (events.data ?? []).filter((e) => e.status === 'scheduled')
+  useEffect(() => {
+    if (kind === 'auction' && !openAuctions.some((a) => a.id === auctionId)) setAuctionId(openAuctions[0]?.id ?? '')
+    if (kind === 'event' && !eventList.some((e) => e.id === eventId)) setEventId(eventList[0]?.id ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, auctions.data, events.data])
+
+  const shared: MessageVars = useMemo(() => {
+    const v = { ...baseVars(festival) }
+    if (kind === 'auction') {
+      const a = openAuctions.find((x) => x.id === auctionId)
+      if (a) Object.assign(v, auctionVars(a))
+    }
+    if (kind === 'event') {
+      const e = eventList.find((x) => x.id === eventId)
+      if (e) Object.assign(v, eventVars(e))
+    }
+    return v
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [festival, kind, auctionId, eventId, auctions.data, events.data])
+
+  const recipients: Recipient[] = useMemo(() => {
+    const all = donors.data?.items ?? []
+    if (kind === 'thank_you')
+      return all.filter((d) => (d.total_paise ?? 0) > 0).map((d) => ({ key: d.id, name: d.full_name, phone: d.phone, vars: { amount: formatINR(d.total_paise ?? 0) }, note: formatINR(d.total_paise ?? 0) }))
+    if (kind === 'pending') {
+      const byDonor = new Map<string, Recipient & { paise: number }>()
+      for (const c of pending.data?.items ?? []) {
+        const id = c.donor_id
+        const r = byDonor.get(id) ?? { key: id, name: c.donor?.full_name ?? 'Donor', phone: c.donor?.phone ?? null, vars: {}, paise: 0 }
+        r.paise += c.amount_paise
+        r.vars = { amount: formatINR(r.paise) }
+        r.note = `${formatINR(r.paise)} pending`
+        byDonor.set(id, r)
+      }
+      return [...byDonor.values()].sort((a, b) => a.name.localeCompare(b.name))
+    }
+    if (kind === 'auction_won')
+      return (auctions.data?.items ?? [])
+        .filter((a) => a.status === 'closed' && a.winning_bid)
+        .map((a) => ({ key: a.id, name: a.winning_bid!.bidder_name, phone: a.winning_bid!.bidder_phone, vars: auctionVars(a), note: `${a.item_name} · ${formatINR(a.winning_bid!.amount_paise)}` }))
+    return all
+      .filter((d) => audience === 'all' || (audience === 'given' ? d.has_given : !d.has_given))
+      .map((d) => ({ key: d.id, name: d.full_name, phone: d.phone, vars: {}, note: d.area ?? undefined }))
+  }, [kind, audience, donors.data, pending.data, auctions.data])
+
+  const reachable = recipients.filter((r) => waNumber(r.phone))
+  const noPhone = recipients.length - reachable.length
+  const term = search.trim().toLowerCase()
+  const shown = term ? reachable.filter((r) => r.name.toLowerCase().includes(term) || (r.phone ?? '').includes(term)) : reachable
+  const selected = reachable.filter((r) => !unselected.has(r.key))
+
+  // Sent ticks survive a refresh (per festival, message type and day).
+  const campaign = `vf-wa-sent:${festivalId}:${kind}:${auctionId || eventId || audience}:${todayISO()}`
+  const [sent, setSent] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    try {
+      setSent(new Set(JSON.parse(localStorage.getItem(campaign) ?? '[]')))
+    } catch {
+      setSent(new Set())
+    }
+  }, [campaign])
+  const markSent = (key: string, on = true) => {
+    setSent((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(key)
+      else next.delete(key)
+      localStorage.setItem(campaign, JSON.stringify([...next]))
+      return next
+    })
+  }
+
+  const messageFor = (r: Recipient) => fillTemplate(template, { ...shared, name: r.name, ...r.vars })
+  const send = (r: Recipient) => {
+    const url = waLink(r.phone, messageFor(r))
+    if (!url) return
+    openWhatsApp(url)
+    markSent(r.key)
+  }
+  const nextUp = selected.find((r) => !sent.has(r.key))
+  const sentCount = selected.filter((r) => sent.has(r.key)).length
+  const preview = selected[0] ?? reachable[0]
+
+  const insert = (key: string) => setTemplate((t) => `${t}${t.endsWith(' ') || t.endsWith('\n') || !t ? '' : ' '}{${key}}`)
+  const loading = donors.loading || (kind === 'pending' && pending.loading) || ((kind === 'auction' || kind === 'auction_won') && auctions.loading)
+  const needsPick = (kind === 'auction' && !openAuctions.length) || (kind === 'event' && !eventList.length)
+
+  return (
+    <Page>
+      <PageHeader
+        title="WhatsApp messages"
+        description="Thank donors, remind pending Chandha, wish everyone, announce the live auction or invite to events."
+        actions={
+          can('settings.manage') && (
+            <Button asChild variant="outline">
+              <Link to="/settings/general#messages">
+                <Settings2 /> Edit templates
+              </Link>
+            </Button>
+          )
+        }
+      />
+
+      <div className="flex items-start gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-900 dark:text-emerald-200">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+        <p>
+          Free, using WhatsApp click-to-chat: each message opens in WhatsApp already written, and you tap <b>Send</b>. WhatsApp doesn't allow free automatic bulk sending.
+          For greetings and invites to a big list, use <b>Send to a group</b> with a WhatsApp group or broadcast list.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>1. What do you want to send?</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+            {KINDS.map((k) => (
+              <motion.button
+                key={k}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setKind(k)}
+                aria-pressed={kind === k}
+                className={cn(
+                  'flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition-colors',
+                  kind === k ? 'border-[#25D366] bg-[#25D366]/10 ring-1 ring-[#25D366]/40' : 'bg-card hover:bg-muted/60',
+                )}
+              >
+                <span className="text-xl" aria-hidden>{TEMPLATE_INFO[k].emoji}</span>
+                <span className="text-sm font-semibold leading-tight">{TEMPLATE_INFO[k].label}</span>
+                <span className="text-xs text-muted-foreground">{TEMPLATE_INFO[k].hint}</span>
+              </motion.button>
+            ))}
+          </div>
+
+          {kind === 'auction' && openAuctions.length > 0 && (
+            <div className="max-w-sm space-y-1.5">
+              <p className="text-sm font-medium">Auction</p>
+              <Select value={auctionId} onValueChange={setAuctionId} aria-label="Auction" options={openAuctions.map((a) => ({ value: a.id, label: a.item_name }))} />
+            </div>
+          )}
+          {kind === 'event' && eventList.length > 0 && (
+            <div className="max-w-sm space-y-1.5">
+              <p className="text-sm font-medium">Event</p>
+              <Select value={eventId} onValueChange={setEventId} aria-label="Event" options={eventList.map((e) => ({ value: e.id, label: e.title, hint: eventVars(e).date }))} />
+            </div>
+          )}
+          {needsPick && (
+            <p className="text-sm text-muted-foreground">
+              {kind === 'auction' ? 'No auction is live right now. Start one under Laddu Auction.' : 'No upcoming events. Add one under Events & reminders.'}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>2. Message</CardTitle>
+            <CardDescription>Words in {'{curly brackets}'} are filled in for each person. Changes here are for this sending only.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Textarea value={template} onChange={(e) => setTemplate(e.target.value)} rows={9} aria-label="Message template" className="min-h-[14rem] font-mono text-[13px] leading-relaxed" />
+            <div className="flex flex-wrap gap-1.5">
+              {PLACEHOLDERS.map((p) => (
+                <button key={p.key} type="button" onClick={() => insert(p.key)} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium hover:bg-accent">
+                  + {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <Button variant="ghost" size="sm" onClick={() => setTemplate(templateText(festival, kind))}>
+                <RotateCcw /> Saved template
+              </Button>
+            </div>
+            {preview && (
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Preview for {preview.name}</p>
+                <div className="whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-[#dcf8c6] p-3 text-sm text-[#111b21] shadow-sm dark:bg-emerald-900/60 dark:text-emerald-50">
+                  {messageFor(preview)}
+                </div>
+              </div>
+            )}
+            {GROUP_KINDS.includes(kind) && (
+            <div className="flex flex-wrap gap-2 border-t pt-3">
+              <Button variant="outline" onClick={() => openWhatsApp(waShareLink(groupText(template, shared)))}>
+                <Users /> Send to a group
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(groupText(template, shared))
+                  toast.success('Message copied: paste it in any group')
+                }}
+              >
+                <Copy /> Copy
+              </Button>
+            </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardHeader className="space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-1.5">
+                <CardTitle>3. Send one by one</CardTitle>
+                <CardDescription>
+                  {selected.length} selected{noPhone ? ` · ${noPhone} without a phone number` : ''}
+                </CardDescription>
+              </div>
+              {GROUP_KINDS.includes(kind) && (
+                <Tabs
+                  id="msg-audience"
+                  value={audience}
+                  onChange={setAudience}
+                  options={[
+                    { value: 'all', label: 'All donors' },
+                    { value: 'given', label: 'Gave' },
+                    { value: 'not_given', label: 'Not yet' },
+                  ]}
+                />
+              )}
+            </div>
+            {selected.length > 0 && (
+              <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">
+                    {sentCount} of {selected.length} opened in WhatsApp
+                  </span>
+                  {sentCount > 0 && (
+                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { localStorage.removeItem(campaign); setSent(new Set()) }}>
+                      Start again
+                    </button>
+                  )}
+                </div>
+                <Progress value={selected.length ? (sentCount / selected.length) * 100 : 0} barClassName="bg-[#25D366]" />
+                {nextUp ? (
+                  <Button className="w-full bg-[#25D366] text-white hover:bg-[#1ebe5b]" size="lg" onClick={() => send(nextUp)} disabled={needsPick}>
+                    <WhatsAppIcon className="h-5 w-5" /> Send to {nextUp.name}
+                  </Button>
+                ) : (
+                  <p className="flex items-center justify-center gap-2 py-2 text-sm font-semibold text-success">
+                    <CheckCircle2 className="h-5 w-5" /> All done
+                  </p>
+                )}
+                <p className="text-center text-xs text-muted-foreground">After sending in WhatsApp, come back here and tap again for the next person.</p>
+              </div>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone" className="pl-9" aria-label="Search people" />
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setUnselected(new Set())}>Select all</Button>
+              <Button variant="ghost" size="sm" onClick={() => setUnselected(new Set(reachable.map((r) => r.key)))}>None</Button>
+            </div>
+            {loading ? (
+              <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div>
+            ) : !reachable.length ? (
+              <EmptyState
+                icon={UsersRound}
+                title="Nobody to send to"
+                description={
+                  kind === 'pending' ? 'No pending Chandha right now.' : kind === 'auction_won' ? 'No auction winner is waiting to pay.' : kind === 'thank_you' ? 'No Chandha collected yet.' : 'Add phone numbers to donors to message them.'
+                }
+              />
+            ) : (
+              <ul className="max-h-[32rem] divide-y overflow-y-auto rounded-xl border">
+                {shown.map((r) => {
+                  const on = !unselected.has(r.key)
+                  const done = sent.has(r.key)
+                  return (
+                    <li key={r.key} className={cn('flex items-center gap-3 px-3 py-2.5', !on && 'opacity-50')}>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={() =>
+                          setUnselected((prev) => {
+                            const next = new Set(prev)
+                            if (on) next.add(r.key)
+                            else next.delete(r.key)
+                            return next
+                          })
+                        }
+                        className="h-5 w-5 shrink-0 accent-[#25D366]"
+                        aria-label={`Include ${r.name}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{r.name}</p>
+                        <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                          <Phone className="h-3 w-3 shrink-0" /> {r.phone}
+                          {r.note && <span className="truncate"> · {r.note}</span>}
+                        </p>
+                      </div>
+                      {done ? (
+                        <button type="button" onClick={() => markSent(r.key, false)} title="Mark as not sent">
+                          <Badge variant="success"><Check /> Sent</Badge>
+                        </button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => send(r)} disabled={!on || needsPick} aria-label={`Send to ${r.name}`}>
+                          <Send /> <span className="hidden sm:inline">Send</span>
+                        </Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </Page>
+  )
+}

@@ -20,6 +20,7 @@ import type { DonorYear } from '@/types/event'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate } from '@/utils/date'
 import { DonorFormDialog } from './Donors'
+import { ContactButtons } from '@/components/messages/ContactButtons'
 
 export default function DonorProfile() {
   const { id = '' } = useParams()
@@ -54,6 +55,15 @@ export default function DonorProfile() {
                 <a href={`tel:${donor.phone}`} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm hover:bg-accent">
                   <Phone className="h-3.5 w-3.5" /> {donor.phone}
                 </a>
+              )}
+              {donor.phone && (
+                <ContactButtons
+                  phone={donor.phone}
+                  name={donor.full_name}
+                  vars={{ amount: donor.total_paise ? formatINR(donor.total_paise) : '' }}
+                  template={donor.total_paise ? 'thank_you' : 'festival'}
+                  size="sm"
+                />
               )}
               {donor.area && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm">

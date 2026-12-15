@@ -7,6 +7,7 @@ import {
   HandCoins,
   Handshake,
   LayoutDashboard,
+  MessageCircle,
   ReceiptIndianRupee,
   ScrollText,
   Settings,
@@ -35,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/transactions', label: 'Ledger', icon: ArrowLeftRight, section: 'main' },
 
   { to: '/events', label: 'Events & reminders', icon: CalendarDays, section: 'manage' },
+  { to: '/messages', label: 'WhatsApp messages', icon: MessageCircle, permission: 'collections.create', section: 'manage' },
   { to: '/reports', label: 'Reports', icon: BarChart3, section: 'manage' },
   { to: '/import', label: 'Import from Excel', icon: FileSpreadsheet, permission: 'settings.manage', section: 'manage' },
   { to: '/committee', label: 'Committee', icon: Users, section: 'manage' },

@@ -84,6 +84,9 @@ Base URL: `https://<api-host>/api/v1`. Interactive docs are at `/docs` when `ENV
 | POST | `/expenses/categories` | `{ name, color, budget_paise? }` | `settings.manage` or `expenses.approve` |
 | PATCH | `/expenses/categories/{id}` | Any category field | same |
 
+### WhatsApp templates
+`PATCH /settings/festival` also accepts `message_templates`: `{"thank_you": "...", "pending": "...", "festival": "...", "auction": "...", "auction_won": "...", "event": "...", "custom": "...", "signature": "...", "upi_id": "..."}`. Each text can be up to 1500 characters. A blank value means the app default is used. You need `settings.manage`. Messages are opened with WhatsApp click-to-chat (`https://wa.me/<number>?text=...`) in the browser, and the API sends nothing.
+
 ### Imports (Excel / CSV)
 Body for both: `{"kind": "chandha" | "expense", "rows": [{"line": 4, "name": "Ravi", "phone": "98480 12345", "area": "...", "amount": "₹1,116", "year": "2023", "date": "14-09-2023", "payment_mode": "PhonePe", "notes": "..."}]}`. For bills, use `title`, `category` and `vendor` instead of `name`, `phone` and `area`. Cells are text, and the server reads them: amounts like `1,00,000/-`, dates as DD-MM-YYYY or ISO, payment modes like PhonePe/GPay (UPI) and NEFT (bank transfer). The limit is 2000 rows.
 

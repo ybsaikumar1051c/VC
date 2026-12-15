@@ -120,12 +120,34 @@ class FestivalLink(BaseModel):
     previous_festival_id: str
 
 
+MESSAGE_KEYS = {"thank_you", "pending", "festival", "auction", "auction_won", "event", "custom", "signature", "upi_id"}
+
+
 class FestivalUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     location: str | None = Field(default=None, max_length=200)
     festival_date: date | None = None
     start_date: date | None = None
     end_date: date | None = None
+    # WhatsApp texts (see MESSAGE_KEYS); missing keys use the app defaults.
+    message_templates: dict[str, str] | None = None
+
+    @field_validator("message_templates")
+    @classmethod
+    def _templates(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        unknown = set(value) - MESSAGE_KEYS
+        if unknown:
+            raise ValueError(f"Unknown message template: {', '.join(sorted(unknown))}")
+        cleaned = {}
+        for key, text in value.items():
+            text = text.replace("\r\n", "\n").strip()
+            if len(text) > 1500:
+                raise ValueError(f"Message '{key}' is too long (1500 letters at most)")
+            if text:
+                cleaned[key] = text
+        return cleaned
 
     @model_validator(mode="after")
     def _period(self) -> "FestivalUpdate":

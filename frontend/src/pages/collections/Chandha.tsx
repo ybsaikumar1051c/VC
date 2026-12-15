@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { Avatar, Tabs } from '@/components/ui/misc'
+import { ContactButtons } from '@/components/messages/ContactButtons'
+import { chandhaTemplate, chandhaVars } from '@/lib/messageVars'
 import { useFetch } from '@/hooks/useFetch'
 import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -83,6 +85,16 @@ export default function Chandha() {
     },
     { key: 'date', header: 'Date', cell: (c) => <span className="text-muted-foreground">{formatDate(c.collected_on)}</span> },
     { key: 'mode', header: 'Mode', cell: (c) => PAYMENT_MODE_LABELS[c.payment_mode] },
+    {
+      key: 'contact',
+      header: 'Contact',
+      cell: (c) =>
+        c.donor?.phone ? (
+          <ContactButtons phone={c.donor.phone} name={c.donor.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+        ) : (
+          <span className="text-xs text-muted-foreground">No phone</span>
+        ),
+    },
     {
       key: 'status',
       header: 'Status',
@@ -165,7 +177,10 @@ export default function Chandha() {
                     <StatusBadge status={chandhaState(c.status)} /> {formatDate(c.collected_on)}
                   </div>
                 </div>
-                <p className="font-semibold tabular">{formatINR(c.amount_paise)}</p>
+                <div className="flex flex-col items-end gap-1.5">
+                  <p className="font-semibold tabular">{formatINR(c.amount_paise)}</p>
+                  <ContactButtons phone={c.donor?.phone} name={c.donor?.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+                </div>
               </div>
             )}
             empty={

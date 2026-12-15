@@ -47,7 +47,7 @@ export const memberService = {
 
   festivals: () => http.get<Festival[]>('/settings/festivals'),
   createFestival: (body: FestivalInput) => http.post<Festival>('/settings/festivals', body),
-  updateFestival: (body: Partial<FestivalInput>) => http.patch<Festival>('/settings/festival', body),
+  updateFestival: (body: Partial<FestivalInput> & { message_templates?: Record<string, string> }) => http.patch<Festival>('/settings/festival', body),
   activateFestival: () => http.post<Festival>('/settings/festival/activate'),
   /** Start next year's festival from the current one. */
   startNextFestival: (body: NextFestivalInput) => http.post<Festival>('/settings/festival/next', body),

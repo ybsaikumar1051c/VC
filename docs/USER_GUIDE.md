@@ -88,6 +88,18 @@ Add the pratishtapana, laddu auction, cultural nights, procession and committee 
 
 Record who sponsors the idol, annadanam, lighting or flowers, in cash or in kind. Mark each one **fulfilled** when done. Next year, everyone is carried over as **To confirm**. Cash from a sponsor is recorded as Chandha (the **Record as Chandha** button does this), so the ledger stays the single record of money.
 
+## WhatsApp messages (free)
+
+The app uses WhatsApp click-to-chat. It writes the message, WhatsApp opens with it ready, and you tap **Send**. There is no cost, and nothing is sent automatically.
+
+- **Call and WhatsApp buttons** are on every Chandha row, Chandha details, Donors, the donor profile, and the auction winner and bidders. WhatsApp opens a box with the right message already picked: **Thank you** for collected Chandha, **Payment reminder** for pending, **Auction winner** for unpaid laddu winners. Pick another message or change the words before sending.
+- **Manage → WhatsApp messages** sends to many people:
+  1. Choose a message: Thank you, Payment reminder, Festival greeting, Live auction, Auction winner, Event invite, or your own.
+  2. The people are picked for you. Thank you goes to donors who gave, reminders to donors with pending Chandha (with their pending total), greetings and invites to all donors, or only those who gave or have not given yet. Untick anyone you want to leave out.
+  3. Tap **Send to <name>**. WhatsApp opens; send it, come back, and tap again for the next person. The progress bar remembers who got the message today.
+  4. For a greeting, event or live auction, **Send to a group** sends one message to a WhatsApp group or broadcast list.
+- **Templates** (admins): **Settings → General → WhatsApp message templates**. Start from English or తెలుగు, edit the words, and set the signature and the UPI ID shown in payment reminders. Words in {curly brackets} like {name}, {amount}, {festival}, {receipt}, {item}, {bid}, {event}, {date}, {time}, {place} and {upi} are filled in. A line is left out when its value is empty. Everyone on the committee uses the saved texts.
+
 ## Import from Excel
 
 Use this to bring old registers into the app: **Manage → Import from Excel** (admins), or the button on the Donors page.

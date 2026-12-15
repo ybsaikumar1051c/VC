@@ -36,6 +36,8 @@ export interface Festival {
   is_active: boolean
   series_id?: string | null
   previous_festival_id?: string | null
+  /** WhatsApp texts shared by the committee (019); missing keys use the defaults. */
+  message_templates?: Record<string, string>
   created_at?: string
 }
 

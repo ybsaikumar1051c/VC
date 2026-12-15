@@ -26,6 +26,8 @@ import type { PaymentMode } from '@/types/user'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { PAYMENT_MODES } from '../collections/AddCollection'
+import { ContactButtons } from '@/components/messages/ContactButtons'
+import { auctionVars } from '@/lib/messageVars'
 
 export default function AuctionDetails() {
   const { id = '' } = useParams()
@@ -96,7 +98,16 @@ export default function AuctionDetails() {
               {a.status === 'paid' ? `Paid by ${PAYMENT_MODE_LABELS[a.payment_mode ?? '']} on ${formatDate(a.paid_at)}` : 'Payment pending'}
             </p>
           </div>
-          <p className="text-2xl font-extrabold tabular">{formatINR(a.winning_bid.amount_paise)}</p>
+          <div className="flex flex-col items-end gap-2">
+            <p className="text-2xl font-extrabold tabular">{formatINR(a.winning_bid.amount_paise)}</p>
+            <ContactButtons
+              phone={a.winning_bid.bidder_phone}
+              name={a.winning_bid.bidder_name}
+              vars={auctionVars(a)}
+              template={a.status === 'paid' ? 'custom' : 'auction_won'}
+              size="sm"
+            />
+          </div>
         </motion.div>
       )}
 
@@ -121,6 +132,7 @@ export default function AuctionDetails() {
                       <p className="text-xs text-muted-foreground">{formatDateTime(b.created_at)}</p>
                     </div>
                     <p className="font-bold tabular">{formatINR(b.amount_paise)}</p>
+                    <ContactButtons phone={b.bidder_phone} name={b.bidder_name} vars={auctionVars(a)} template={a.status === 'open' ? 'auction' : 'custom'} size="sm" />
                   </motion.li>
                 ))}
               </motion.ol>

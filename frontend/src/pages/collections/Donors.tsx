@@ -24,8 +24,8 @@ import { errorMessage } from '@/services/api'
 import { donorService, type DonorGiven, type DonorSort } from '@/services/donorService'
 import type { Donor } from '@/types/collection'
 import { formatINR } from '@/utils/currency'
+import { ContactButtons } from '@/components/messages/ContactButtons'
 
-const MotionLink = motion.create(Link)
 
 const schema = z.object({
   full_name: z.string().trim().min(1, 'Name is required').max(120),
@@ -120,13 +120,13 @@ export default function Donors() {
         <>
           <motion.div key={`${q}-${given}-${sort}-${page}`} variants={stagger} initial="hidden" animate="show" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {data.items.map((d) => (
-              <MotionLink
+              <motion.div
                 key={d.id}
-                to={`/donors/${d.id}`}
                 variants={riseIn}
                 whileHover={{ y: -3 }}
-                className="group flex items-center gap-3 rounded-2xl border bg-card p-4 text-left shadow-soft transition-shadow hover:shadow-lift"
+                className="group flex items-center gap-2 rounded-2xl border bg-card p-4 shadow-soft transition-shadow hover:shadow-lift"
               >
+                <Link to={`/donors/${d.id}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                 <Avatar name={d.full_name} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{d.full_name}</p>
@@ -152,7 +152,16 @@ export default function Donors() {
                     </p>
                   )}
                 </div>
-              </MotionLink>
+                </Link>
+                <ContactButtons
+                  phone={d.phone}
+                  name={d.full_name}
+                  vars={{ amount: d.total_paise ? formatINR(d.total_paise) : '' }}
+                  template={d.has_given ? 'thank_you' : 'festival'}
+                  size="sm"
+                  className="flex-col sm:flex-row"
+                />
+              </motion.div>
             ))}
           </motion.div>
           <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />

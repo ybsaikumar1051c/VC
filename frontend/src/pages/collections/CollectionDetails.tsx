@@ -19,6 +19,8 @@ import { uploadService } from '@/services/uploadService'
 import { amountInWords, formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate, formatDateTime } from '@/utils/date'
 import { Timeline } from '@/components/common/Timeline'
+import { ContactButtons } from '@/components/messages/ContactButtons'
+import { chandhaTemplate, chandhaVars } from '@/lib/messageVars'
 
 export default function CollectionDetails() {
   const { id = '' } = useParams()
@@ -70,7 +72,16 @@ export default function CollectionDetails() {
             <CardContent>
               <dl className="divide-y">
                 <DetailRow label="Donor">{c.donor?.full_name}</DetailRow>
-                <DetailRow label="Phone">{c.donor?.phone ?? '—'}</DetailRow>
+                <DetailRow label="Phone">
+                  {c.donor?.phone ? (
+                    <span className="inline-flex items-center gap-2">
+                      {c.donor.phone}
+                      <ContactButtons phone={c.donor.phone} name={c.donor.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+                    </span>
+                  ) : (
+                    '—'
+                  )}
+                </DetailRow>
                 <DetailRow label="Area">{c.donor?.area ?? '—'}</DetailRow>
                 <DetailRow label="Amount">
                   <span className="tabular">{formatINR(c.amount_paise)}</span>

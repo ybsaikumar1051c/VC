@@ -142,3 +142,21 @@ def test_only_settings_managers_can_import(client, fake_db):
 def test_row_limit(client, fake_db):
     body = {"kind": "chandha", "rows": [{"line": i + 2, "name": "A", "amount": 1} for i in range(2001)]}
     assert client.post("/api/v1/imports/preview", headers=headers(), json=body).status_code == 422
+
+
+# ---------------------------------------------------------------- message templates (019)
+def test_save_message_templates(client, fake_db):
+    body = {"message_templates": {"thank_you": "  Thanks {name}\r\nfor {amount}  ", "upi_id": "", "signature": "Committee"}}
+    response = client.patch("/api/v1/settings/festival", headers=headers(), json=body)
+    assert response.status_code == 200, response.text
+    saved = next(f for f in fake_db.tables["festivals"] if f["id"] == FESTIVAL_ID)["message_templates"]
+    assert saved == {"thank_you": "Thanks {name}\nfor {amount}", "signature": "Committee"}  # blank = use default
+
+
+def test_message_templates_validation(client):
+    bad_key = client.patch("/api/v1/settings/festival", headers=headers(), json={"message_templates": {"spam": "x"}})
+    assert bad_key.status_code == 422
+    too_long = client.patch("/api/v1/settings/festival", headers=headers(), json={"message_templates": {"custom": "x" * 1501}})
+    assert too_long.status_code == 422
+    member = client.patch("/api/v1/settings/festival", headers=headers("member-token"), json={"message_templates": {"custom": "hi"}})
+    assert member.status_code == 403
