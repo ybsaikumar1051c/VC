@@ -13,6 +13,10 @@ export interface ImportResultRow {
   festival?: string
   festival_new?: boolean
   donor?: 'new' | 'existing'
+  /** How the known donor was found. */
+  matched_by?: 'phone' | 'name' | null
+  /** The donor's name in the app, when the file spells it differently. */
+  saved_as?: string | null
   linked_previous?: boolean
   category?: string
   category_new?: boolean

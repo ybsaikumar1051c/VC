@@ -99,7 +99,7 @@ Use this to bring old registers into the app: **Manage → Import from Excel** (
 
 How it works:
 - **Which year:** the Year column, else the year of the Date, else the year you picked. A year that is not in the app yet (for example 2023) is created automatically, not active, and linked to the other years.
-- **Same donor:** the app looks for the same donor in that year by phone, or by name when there is no phone. A donor who is not found is created with name and phone, and linked to the same person in the year before, so the donor's history shows every year.
+- **Same donor:** if a donor with the same phone number is already in that year, the Chandha is added to that donor, and no second donor is made. This works even if the file spells the name differently, or writes the number as +91 or with spaces. The receipt uses the name already saved in the app, and the preview shows "Known donor · same phone". With no phone, the name is used. Only donors not found are created, with name and phone, and they are linked to the same person in the year before so the donor's history shows every year.
 - **Chandha** is saved as **Collected**, with a receipt, and counted in that year's balance on its date. **Bills** wait for approval as usual.
 - **Same file twice:** importing a file again skips the rows already imported, so you can fix the problem rows in the file and import it again.
 - **Mistakes:** cancel the Chandha or edit the bill as usual. The ledger keeps the reversal.

@@ -207,7 +207,7 @@ export default function ImportData() {
           <CardTitle>1. What is in the file?</CardTitle>
           <CardDescription>
             {kind === 'chandha'
-              ? 'Each row is one donation. The same donor is found by phone number, or by name when there is no phone. Donors not found are created. Chandha is saved as Collected, with a receipt.'
+              ? 'Each row is one donation. If a donor with the same phone number is already in the app, the Chandha is added to that donor (no new donor). With no phone, the name is used. Only donors not found are created. Chandha is saved as Collected, with a receipt.'
               : 'Each row is one bill. Bills are saved as Pending approval and then approved and paid as usual. A category not found is created.'}
           </CardDescription>
         </CardHeader>
@@ -458,7 +458,7 @@ function SummaryTiles({ result }: { result: ImportResult }) {
         {result.kind === 'chandha' ? (
           <>
             <Tile icon={UserPlus} label="New donors" value={s.donors_new ?? 0} />
-            <Tile icon={UserCheck} label="Rows for known donors" value={s.donors_existing ?? 0} />
+            <Tile icon={UserCheck} label="Added to existing donors" value={s.donors_existing ?? 0} />
           </>
         ) : (
           <>
@@ -498,7 +498,9 @@ function StatusCell({ row, kind }: { row: ImportResultRow; kind: ImportKind }) {
     return row.donor === 'new' ? (
       <Badge variant="info"><UserPlus /> New donor</Badge>
     ) : (
-      <Badge variant="success"><UserCheck /> Known donor</Badge>
+      <Badge variant="success" title="Chandha is added to the donor already in the app; no new donor is made">
+        <UserCheck /> Known donor{row.matched_by === 'phone' ? ' · same phone' : row.matched_by === 'name' ? ' · same name' : ''}
+      </Badge>
     )
   return row.category_new ? <Badge variant="info">New category</Badge> : <Badge variant="success"><CheckCircle2 /> Ready</Badge>
 }
@@ -530,6 +532,11 @@ function ResultTable({ rows, kind }: { rows: ImportResultRow[]; kind: ImportKind
                 {r.message && (
                   <p className={cn('mt-0.5 flex items-start gap-1 text-xs', r.status === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-300')}>
                     <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {r.message}
+                  </p>
+                )}
+                {r.saved_as && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                    <UserCheck className="h-3 w-3" /> Added to {r.saved_as}{r.matched_by === 'phone' ? ' (same phone)' : ''}
                   </p>
                 )}
                 {r.linked_previous && (

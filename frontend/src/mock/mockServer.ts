@@ -1456,6 +1456,8 @@ function importRows(fid: string, kind: 'chandha' | 'expense', rows: Row[]) {
         }
         let donor = findDonor(f.id, name, phone)
         const isNew = !donor
+        const matchedBy = donor ? (phone && donor.phone && last10(donor.phone) === last10(phone) ? 'phone' : 'name') : null
+        const savedAs: string = donor?.full_name ?? name
         let linked = false
         if (!donor) {
           const prev = findDonor(f.previous_festival_id, name, phone)
@@ -1469,11 +1471,11 @@ function importRows(fid: string, kind: 'chandha' | 'expense', rows: Row[]) {
         const id = ops.addCollection(f.id, donor.id, amount, mode ?? 'cash', undefined, undefined, { reference, collected_on: on, notes: notes ?? 'Imported from file' })
         const c = db.collections.find((x) => x.id === id)!
         Object.assign(c, { status: 'received', verified_by: actor, verified_at: now() })
-        const tx = postLedger(f.id, 'credit', amount, 'collection', id, `COL:${id}`, `Chandha from ${name}`, c.payment_mode)
+        const tx = postLedger(f.id, 'credit', amount, 'collection', id, `COL:${id}`, `Chandha from ${savedAs}`, c.payment_mode)
         tx.transaction_date = on
-        issueReceipt(f.id, 'collection', id, name, amount, c.payment_mode)
+        issueReceipt(f.id, 'collection', id, savedAs, amount, c.payment_mode)
         out.push({ line, status: 'ok', year, festival: f.name, festival_new: festivalNew, name, phone, donor: isNew ? 'new' : 'existing',
-          linked_previous: isNew && linked, amount_paise: amount, date: on, reference, id,
+          matched_by: matchedBy, saved_as: savedAs !== name ? savedAs : null, linked_previous: isNew && linked, amount_paise: amount, date: on, reference, id,
           message: [occ > 1 ? 'Same donor, amount and date as an earlier row: check it is not typed twice' : null, warning].filter(Boolean).join('; ') || null })
       } else {
         const vendor = cellText(raw.vendor)

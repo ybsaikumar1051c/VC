@@ -21,6 +21,7 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `015_edit_collection.sql` | `update_collection`: change Chandha status or amount from the list; one live receipt per source |
 | `016_edit_expense.sql` | edit bills, back to pending, reverse a paid bill |
 | `017_import_records.sql` | `import_records`: import Chandha (donors matched or created, any year) or bills from a sheet; preview = same run rolled back |
+| `018_import_known_donor.sql` | Import: a donor found by phone gets the Chandha under the name already saved (receipt too); preview shows `matched_by` / `saved_as` |
 
 ## Apply
 
