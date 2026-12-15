@@ -6,6 +6,7 @@
 #   uv run pywrangler secret put CLOUDINARY_URL
 
 name = "chanda-book-api"
+account_id = "1f68f1c2bc310d9c8569148ab22eeb5c"
 main = "src/worker.py"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["python_workers"]
