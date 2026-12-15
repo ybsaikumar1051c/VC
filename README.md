@@ -1,4 +1,4 @@
-# Vinayaka Finance
+# Chanda Book
 
 Transparent festival accounts for Vinayaka Chavithi committees: Chandha (donation) collection, laddu auctions, expenses with approvals, and an immutable ledger that anyone on the committee can check.
 

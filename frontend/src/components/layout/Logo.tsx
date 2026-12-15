@@ -1,13 +1,16 @@
 import { useId } from 'react'
 import { motion } from 'framer-motion'
+import { getLang } from '@/i18n/language'
 import { cn } from '@/lib/utils'
 
-/** Brand mark: a modak (Ganesha's sweet) on a saffron tile. */
+const TE = getLang() === 'te'
+
+/** Brand mark: an open account book with a ₹ on a saffron tile ("Chanda Book"). */
 export function LogoMark({ className, animated = false }: { className?: string; animated?: boolean }) {
   // Unique gradient ids: a duplicate id inside a hidden copy (e.g. the desktop sidebar) would blank this one.
   const uid = useId().replace(/:/g, '')
-  const tile = `vf-tile-${uid}`
-  const modak = `vf-modak-${uid}`
+  const tile = `cb-tile-${uid}`
+  const page = `cb-page-${uid}`
   return (
     <motion.svg
       viewBox="0 0 48 48"
@@ -21,27 +24,38 @@ export function LogoMark({ className, animated = false }: { className?: string; 
           <stop offset="0.6" stopColor="#ea580c" />
           <stop offset="1" stopColor="#9f1239" />
         </linearGradient>
-        <linearGradient id={modak} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff7ed" />
+        <linearGradient id={page} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fffbf5" />
           <stop offset="1" stopColor="#fed7aa" />
         </linearGradient>
       </defs>
       <rect width="48" height="48" rx="13" fill={`url(#${tile})`} />
-      <path d="M24 9c2.6 4.4 11 12.7 11 20.3C35 35.4 30 39 24 39s-11-3.6-11-9.7C13 21.7 21.4 13.4 24 9Z" fill={`url(#${modak})`} />
-      <path d="M24 12v26M19 17c-1.6 5-2.4 12 0 21M29 17c1.6 5 2.4 12 0 21M15 25c.4 5 1.6 9 4.6 12.6M33 25c-.4 5-1.6 9-4.6 12.6" stroke="#ea580c" strokeWidth="1.4" strokeLinecap="round" fill="none" opacity=".55" />
-      <circle cx="24" cy="9.5" r="2" fill="#fde68a" />
+      {BOOK.map((d, i) => (
+        <path key={i} d={d} fill={`url(#${page})`} />
+      ))}
+      <path d={LINES} stroke="#ea580c" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity=".45" />
+      <path d={RUPEE} stroke="#c2410c" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M24 15.5v21" stroke="#9a3412" strokeWidth="1" opacity=".35" />
     </motion.svg>
   )
 }
+
+/** Shared with public/logo.svg. */
+const BOOK = [
+  'M8.5 14.5c5-1.6 10.2-1.3 15 1.3v21.5c-4.8-2.4-10-2.7-15-1.2Z',
+  'M39.5 14.5c-5-1.6-10.2-1.3-15 1.3v21.5c4.8-2.4 10-2.7 15-1.2Z',
+]
+const LINES = 'M11.5 20.5h8.5M11.5 24.5h8.5M11.5 28.5h6'
+const RUPEE = 'M28 19.5h8M28 23h8M29.8 19.5h1.7a3.5 3.5 0 0 1 0 7h-2.4l5.6 6.5'
 
 export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
       <LogoMark animated />
       {!compact && (
-        <div className="leading-tight">
-          <div className="font-display text-[17px] font-semibold tracking-tight">Vinayaka</div>
-          <div className="-mt-0.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Finance</div>
+        <div className="leading-tight" data-no-translate>
+          <div className="font-display text-[17px] font-semibold tracking-tight">{TE ? 'చందా' : 'Chanda'}</div>
+          <div className="-mt-0.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">{TE ? 'బుక్' : 'Book'}</div>
         </div>
       )}
     </div>

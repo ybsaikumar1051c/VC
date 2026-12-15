@@ -26,7 +26,7 @@ function vevent(uid: string, title: string, date: string, time: string | null, l
 
 /** A calendar file (.ics) with alarms, so reminders also ring on phones without the app open. */
 export function buildICS(events: FestivalEvent[], festival: Festival | null): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vinayaka Finance//Festival events//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(festival?.name ?? 'Festival')}`]
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chanda Book//Festival events//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(festival?.name ?? 'Festival')}`]
   if (festival?.festival_date && !events.some((e) => e.event_date === festival.festival_date && e.kind === 'pooja'))
     lines.push(...vevent(`festival-${festival.id}`, festival.name, festival.festival_date, null, festival.location, null, 3))
   for (const e of events.filter((x) => x.status !== 'cancelled'))

@@ -1,4 +1,4 @@
-# Cloudflare Python Worker for the Vinayaka Finance API.
+# Cloudflare Python Worker for the Chanda Book API.
 # Secrets (never commit these) — set once per environment:
 #   npx wrangler secret put SUPABASE_URL
 #   npx wrangler secret put SUPABASE_ANON_KEY

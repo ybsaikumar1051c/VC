@@ -1,4 +1,4 @@
-"""Vinayaka Finance API — FastAPI application."""
+"""Chanda Book API — FastAPI application."""
 
 from __future__ import annotations
 

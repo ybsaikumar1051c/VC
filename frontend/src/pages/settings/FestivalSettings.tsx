@@ -147,7 +147,7 @@ export default function FestivalSettings() {
             <div className="festive-gradient flex items-center gap-3 p-6 text-white">
               <PartyPopper className="h-8 w-8" />
               <div>
-                <p className="text-lg font-semibold">Welcome to Vinayaka Finance</p>
+                <p className="text-lg font-semibold">Welcome to Chanda Book</p>
                 <p className="text-sm text-white/85">You'll be the admin of the festival you create.</p>
               </div>
             </div>

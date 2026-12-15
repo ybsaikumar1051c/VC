@@ -1,5 +1,5 @@
 /**
- * In-browser implementation of the Vinayaka Finance API for demo mode.
+ * In-browser implementation of the Chanda Book API for demo mode.
  *
  * It mirrors the backend + database rules: pending → verified collections
  * post exactly one credit, approved → paid expenses post one debit, entries

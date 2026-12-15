@@ -42,7 +42,7 @@ export default function Login() {
   })
 
   return (
-    <AuthShell title="Vinayaka Finance" subtitle="Transparent festival accounts for your committee">
+    <AuthShell title="Chanda Book" subtitle="Transparent festival accounts for your committee">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label="Email" htmlFor="email" error={formState.errors.email?.message}>
           <div className="relative">

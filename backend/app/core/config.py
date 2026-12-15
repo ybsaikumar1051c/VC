@@ -37,7 +37,7 @@ def _env(name: str, default: str = "") -> str:
 
 
 class Settings(BaseModel):
-    app_name: str = "Vinayaka Finance API"
+    app_name: str = "Chanda Book API"
     environment: str = Field(default="development")
     supabase_url: str = ""
     supabase_anon_key: str = ""

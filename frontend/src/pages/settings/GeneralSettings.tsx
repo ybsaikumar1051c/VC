@@ -102,7 +102,7 @@ export default function GeneralSettings() {
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             <p>
-              <span className="font-semibold text-foreground">Vinayaka Finance</span> v1.0.0: transparent accounts for Vinayaka Chavithi committees.
+              <span className="font-semibold text-foreground">Chanda Book</span> v1.0.0: transparent accounts for Vinayaka Chavithi committees.
             </p>
             <p className="mt-1">Mode: {DEMO_MODE ? 'Demo (browser only)' : 'Connected'}</p>
           </CardContent>
