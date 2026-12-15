@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1 import auctions, auth, collections, dashboard, donors, events, expenses, imports, members, reports, settings, transactions, uploads
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
+from app.core.http import IS_WORKERS
 
 
 class DropEmptyQueryParams:
@@ -33,7 +34,8 @@ def create_app() -> FastAPI:
         title=config.app_name,
         version="1.0.0",
         description="Festival finance management: Chandha, laddu auctions, expenses and a shared ledger.",
-        docs_url=None if config.is_production else "/docs",
+        docs_url=None if config.is_production or IS_WORKERS else "/docs",
+        openapi_url=None if config.is_production or IS_WORKERS else "/openapi.json",
         redoc_url=None,
     )
 

@@ -14,7 +14,15 @@ unsuitable, run ``uvicorn app.main:app`` on a conventional host instead
 
 import os
 
+from fastapi.middleware.cors import CORSMiddleware
 from workers import WorkerEntrypoint, asgi
+
+# Imported at module level on purpose: Cloudflare snapshots the Worker after
+# top-level code runs, so FastAPI/pydantic setup costs no per-request CPU.
+# Secrets are not available yet at this point; they are applied on the first
+# request below.
+from app.core.config import get_settings
+from app.main import app
 
 ENV_KEYS = (
     "ENVIRONMENT",
@@ -26,23 +34,28 @@ ENV_KEYS = (
     "MAX_UPLOAD_BYTES",
 )
 
-_app = None
+_configured = False
 
 
-def _load_app(env):
-    global _app
-    if _app is None:
-        for key in ENV_KEYS:
-            value = getattr(env, key, None)
-            if value is not None:
-                os.environ[key] = str(value)
-        from app.main import app
-
-        _app = app
-    return _app
+def _configure(env):
+    """Copy bindings into os.environ and apply them to the prebuilt app."""
+    global _configured
+    if _configured:
+        return
+    for key in ENV_KEYS:
+        value = getattr(env, key, None)
+        if value is not None:
+            os.environ[key] = str(value)
+    get_settings.cache_clear()
+    settings = get_settings()
+    for middleware in app.user_middleware:
+        if middleware.cls is CORSMiddleware:
+            middleware.kwargs["allow_origins"] = settings.cors_origins
+    app.middleware_stack = None  # rebuilt with the new CORS origins
+    _configured = True
 
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
-        app = _load_app(self.env)
+        _configure(self.env)
         return await asgi.fetch(app, request, self.env, self.ctx)
