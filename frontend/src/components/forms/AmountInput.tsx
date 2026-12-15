@@ -69,7 +69,7 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
                 whileTap={{ scale: 0.92 }}
                 onClick={() => onChange(r * 100)}
                 className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-semibold transition-colors tabular',
+                  'rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors tabular sm:px-3 sm:py-1 sm:text-xs',
                   active ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:border-primary/50 hover:bg-accent',
                 )}
               >

@@ -217,8 +217,8 @@ export default function ImportData() {
             value={kind}
             onChange={changeKind}
             options={[
-              { value: 'chandha', label: <span className="flex items-center gap-1.5"><HandCoins className="h-4 w-4" /> Chandha (donors)</span> },
-              { value: 'expense', label: <span className="flex items-center gap-1.5"><ReceiptIndianRupee className="h-4 w-4" /> Bills (expenses)</span> },
+              { value: 'chandha', label: <span className="flex items-center gap-1.5"><HandCoins className="h-4 w-4" /> Chandha<span className="hidden sm:inline"> (donors)</span></span> },
+              { value: 'expense', label: <span className="flex items-center gap-1.5"><ReceiptIndianRupee className="h-4 w-4" /> Bills<span className="hidden sm:inline"> (expenses)</span></span> },
             ]}
           />
         </CardContent>
@@ -513,19 +513,27 @@ function ResultTable({ rows, kind }: { rows: ImportResultRow[]; kind: ImportKind
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <th className="px-3 py-2 font-semibold">Row</th>
+            <th className="hidden px-3 py-2 font-semibold sm:table-cell">Row</th>
             <th className="px-3 py-2 font-semibold">{kind === 'chandha' ? 'Donor' : 'Bill'}</th>
-            <th className="px-3 py-2 font-semibold">Year</th>
+            <th className="hidden px-3 py-2 font-semibold sm:table-cell">Year</th>
             <th className="px-3 py-2 text-right font-semibold">Amount</th>
-            <th className="px-3 py-2 font-semibold">Status</th>
+            <th className="hidden px-3 py-2 font-semibold sm:table-cell">Status</th>
           </tr>
         </thead>
         <tbody>
           {rows.slice(0, limit).map((r) => (
             <tr key={r.line} className={cn('border-b align-top last:border-0', r.status === 'error' && 'bg-destructive/5')}>
-              <td className="px-3 py-2 tabular text-muted-foreground">{r.line}</td>
+              <td className="hidden px-3 py-2 tabular text-muted-foreground sm:table-cell">{r.line}</td>
               <td className="px-3 py-2">
                 <p className="font-medium">{r.name ?? '–'}</p>
+                {/* phones: year and status under the name instead of their own columns */}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:hidden">
+                  <StatusCell row={r} kind={kind} />
+                  <span className="text-xs text-muted-foreground">
+                    Row {r.line}
+                    {r.year ? ` · ${r.year}${r.festival_new ? ' (new)' : ''}` : ''}
+                  </span>
+                </div>
                 <p className="text-xs text-muted-foreground">
                   {[r.phone, kind === 'expense' ? r.category : null, r.date ? formatDate(r.date) : null].filter(Boolean).join(' · ')}
                 </p>
@@ -545,12 +553,12 @@ function ResultTable({ rows, kind }: { rows: ImportResultRow[]; kind: ImportKind
                   </p>
                 )}
               </td>
-              <td className="px-3 py-2 tabular">
+              <td className="hidden px-3 py-2 tabular sm:table-cell">
                 {r.year ?? '–'}
                 {r.festival_new && <span className="ml-1 text-xs text-blue-700 dark:text-blue-300">(new)</span>}
               </td>
-              <td className="px-3 py-2 text-right tabular">{r.amount_paise ? formatINR(r.amount_paise) : '–'}</td>
-              <td className="px-3 py-2"><StatusCell row={r} kind={kind} /></td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular">{r.amount_paise ? formatINR(r.amount_paise) : '–'}</td>
+              <td className="hidden px-3 py-2 sm:table-cell"><StatusCell row={r} kind={kind} /></td>
             </tr>
           ))}
         </tbody>

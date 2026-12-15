@@ -20,7 +20,7 @@ export function PageHeader({
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 space-y-1">
         {backTo && (
-          <Link to={backTo} className="group mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <Link to={backTo} className="group -ml-2 -mt-2.5 inline-flex items-center gap-1.5 rounded-lg px-2 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" /> Back
           </Link>
         )}
