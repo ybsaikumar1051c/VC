@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { MoreHorizontal, X } from 'lucide-react'
+import { Download, MoreHorizontal, X } from 'lucide-react'
+import { useInstallAction } from './InstallApp'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
@@ -10,6 +11,7 @@ import { MOBILE_PRIMARY, NAV_ITEMS } from './navigation'
 export function MobileNavigation() {
   const { can } = useAuth()
   const [open, setOpen] = useState(false)
+  const installApp = useInstallAction()
   const location = useLocation()
   const items = NAV_ITEMS.filter((i) => !i.permission || can(i.permission))
   const primary = items.filter((i) => MOBILE_PRIMARY.includes(i.to))
@@ -90,11 +92,27 @@ export function MobileNavigation() {
                     </NavLink>
                   </motion.div>
                 ))}
+                {installApp.available && (
+                  <motion.div variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false)
+                        void installApp.run()
+                      }}
+                      className="flex w-full flex-col items-center gap-2 rounded-2xl bg-primary/10 p-3 text-xs font-medium text-primary transition hover:bg-primary/15"
+                    >
+                      <Download className="h-5 w-5" />
+                      Install app
+                    </button>
+                  </motion.div>
+                )}
               </motion.div>
             </motion.div>
           </>
         )}
       </AnimatePresence>
+      {installApp.dialog}
     </>
   )
 }

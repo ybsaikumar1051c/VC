@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Check, FlaskConical, Languages, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
+import { Check, Download, FlaskConical, Languages, LogOut, Moon, RotateCcw, Sun, User } from 'lucide-react'
+import { useInstallAction } from './InstallApp'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/misc'
@@ -33,9 +34,10 @@ export function Header() {
   const { me, membership, signOut, signInDemo } = useAuth()
   const { dark, toggle } = useTheme()
   const navigate = useNavigate()
+  const installApp = useInstallAction()
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/75 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b bg-background/75 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="flex h-16 items-center gap-3 px-4 lg:px-8">
         <div className="lg:hidden">
           <Logo compact />
@@ -112,6 +114,11 @@ export function Header() {
               <DropdownItem onSelect={() => navigate('/settings/profile')}>
                 <User /> Profile
               </DropdownItem>
+              {installApp.available && (
+                <DropdownItem onSelect={() => void installApp.run()}>
+                  <Download /> Install app
+                </DropdownItem>
+              )}
               <DropdownSeparator />
               <DropdownLabel>Language / భాష</DropdownLabel>
               {(['en', 'te'] as Lang[]).map((l) => (
@@ -134,6 +141,7 @@ export function Header() {
           </Dropdown>
         </div>
       </div>
+      {installApp.dialog}
     </header>
   )
 }

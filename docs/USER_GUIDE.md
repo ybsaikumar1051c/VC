@@ -168,3 +168,17 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 - The **Ledger** shows the booked date; when an entry was entered on a later day, "recorded <date>" appears under it.
 - The dashboard **Cash flow** covers the whole festival, from its start to today (or its last day), and further when entries are dated later. Long spans are shown week by week. The opening balance is not counted, because it is carried money, not festival cash flow.
 
+## Installing Chanda Book as an app
+
+- **Android (Chrome):** tap **Install** on the banner, or **Install app** in the More menu (or the profile menu). The app gets its own home-screen icon and opens full screen.
+- **iPhone (Safari):** tap **Install** and follow the two steps: **Share → Add to Home Screen**.
+- Updates arrive by themselves: the app always loads the latest website. Without internet it shows a "You're offline" page.
+- Long-press the app icon on Android for shortcuts: Record Chandha, Add expense, Ledger.
+
+### An Android app file (APK) to share
+
+1. Open https://www.pwabuilder.com, paste `https://chanda-book-one.vercel.app` and start.
+2. Choose **Package for stores → Android → Generate package**, and download the zip. It has the `.apk` to share (WhatsApp, Files) and the `.aab` for Google Play.
+3. Keep the signing key file from the zip safe: the same key is needed for every future version of the app.
+4. The zip also has `assetlinks.json`. Add it to the website at `/.well-known/assetlinks.json` so the app opens without a browser bar.
+

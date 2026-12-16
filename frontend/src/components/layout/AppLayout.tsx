@@ -6,6 +6,7 @@ import { Header } from './Header'
 import { MobileNavigation } from './MobileNavigation'
 import { Sidebar } from './Sidebar'
 import { YearBanner } from './YearSwitcher'
+import { InstallBanner } from './InstallApp'
 
 export function AppLayout() {
   const location = useLocation()
@@ -21,6 +22,7 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-12">
+          <InstallBanner />
           <YearBanner />
           {/* Keyed so a crashed page recovers as soon as you navigate elsewhere. */}
           <ErrorBoundary key={location.pathname}>

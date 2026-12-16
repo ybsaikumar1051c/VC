@@ -6,7 +6,7 @@ import { LogoMark } from '@/components/layout/Logo'
 /** Animated festive backdrop shared by the sign-in screens. */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="festive-gradient relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
+    <div className="festive-gradient relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
       <Mandala className="absolute -left-40 -top-40 h-[520px] w-[520px] text-primary/10" />
       <Mandala className="absolute -bottom-48 -right-40 h-[600px] w-[600px] text-maroon/10" reverse />
       <Diyas />
