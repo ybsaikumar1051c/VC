@@ -136,12 +136,20 @@ class SupabaseClient:
         return response.json()
 
     async def find_user_by_email(self, email: str) -> dict[str, Any] | None:
-        """Look up an existing profile with the service key (used before inviting)."""
+        """Look up an existing account by email (used before inviting).
+
+        Uses the Auth admin API with the secret key: the database role behind
+        that key has no table grants in this project, so a REST read of
+        public.users is refused. ``filter`` is a substring search; the exact
+        email is matched here.
+        """
+        email = email.strip().lower()
         response = await self._request(
             "GET",
-            f"{self.rest_url}/users",
+            f"{self.auth_url}/admin/users",
             headers=self._headers(None, service=True),
-            params={"email": f"eq.{email.lower()}", "select": "*", "limit": 1},
+            params={"filter": email, "per_page": 50},
         )
-        rows = response.json()
-        return rows[0] if rows else None
+        data = response.json()
+        users = data.get("users", []) if isinstance(data, dict) else data
+        return next((u for u in users if (u.get("email") or "").lower() == email), None)

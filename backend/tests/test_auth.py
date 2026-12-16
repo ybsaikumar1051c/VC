@@ -46,3 +46,37 @@ def test_member_cannot_invite(client):
 def test_admin_role_permissions_cannot_be_edited(client):
     response = client.patch("/api/v1/members/roles/admin", headers=headers(), json={"permissions": []})
     assert response.status_code == 422  # only treasurer/member are editable
+
+
+def test_find_user_by_email_uses_auth_admin_and_matches_exactly():
+    import asyncio
+
+    import httpx
+
+    from app.core.config import Settings
+    from app.database.supabase_client import SupabaseClient
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["filter"] = request.url.params.get("filter")
+        seen["apikey"] = request.headers.get("apikey")
+        return httpx.Response(200, json={"users": [
+            {"id": "u-1", "email": "ravi.kumar@example.com"},
+            {"id": "u-2", "email": "kumar@example.com"},
+        ]})
+
+    settings = Settings(supabase_url="https://x.supabase.co", supabase_anon_key="sb_publishable_a", supabase_service_role_key="sb_secret_b")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            db = SupabaseClient(settings, http)
+            found = await db.find_user_by_email(" Kumar@Example.com ")
+            missing = await db.find_user_by_email("someone@example.com")
+            return found, missing
+
+    found, missing = asyncio.run(run())
+    assert found["id"] == "u-2" and missing is None
+    assert seen["path"] == "/auth/v1/admin/users" and seen["filter"] == "someone@example.com"
+    assert seen["apikey"] == "sb_secret_b"
