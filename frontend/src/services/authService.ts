@@ -2,6 +2,7 @@ import { DEMO_MODE } from '@/lib/config'
 import { supabase } from '@/lib/supabase'
 import { demoCurrentUser, demoSignIn, demoSignOut, demoUsers } from '@/mock/mockServer'
 import type { MeResponse, UserProfile } from '@/types/user'
+import { forgetPushOnSignOut } from '@/lib/push'
 import { http } from './api'
 
 export const authService = {
@@ -32,6 +33,8 @@ export const authService = {
 
   async signOut(): Promise<void> {
     if (DEMO_MODE) return demoSignOut()
+    // Needs the session, so before signing out; never holds sign-out up for long.
+    await Promise.race([forgetPushOnSignOut(), new Promise((r) => setTimeout(r, 2500))])
     await supabase!.auth.signOut()
   },
 

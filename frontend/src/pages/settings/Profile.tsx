@@ -7,6 +7,7 @@ import { KeyRound, Save } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Page } from '@/components/common/Motion'
+import { NotificationsCard } from '@/components/settings/NotificationsCard'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -126,6 +127,8 @@ export default function Profile() {
               </form>
             </CardContent>
           </Card>
+
+          <NotificationsCard />
 
           <Card>
             <CardHeader>

@@ -32,6 +32,9 @@ ENV_KEYS = (
     "CORS_ORIGINS",
     "CLOUDINARY_URL",
     "MAX_UPLOAD_BYTES",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
 )
 
 _configured = False

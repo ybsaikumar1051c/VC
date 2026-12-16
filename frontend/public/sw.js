@@ -61,3 +61,38 @@ self.addEventListener('fetch', (event) => {
   }
   // Everything else (version.json, manifest, sw.js…) is left to the browser.
 })
+
+// ---------------------------------------------------------------- notifications
+// The API sends {title, body, url, tag}, encrypted for this device only.
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = { body: event.data ? event.data.text() : '' }
+  }
+  const title = data.title || 'Chanda Book'
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: data.tag || undefined,
+      renotify: !!data.tag,
+      data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
+    }),
+  )
+})
+
+// Tapping a notification opens the page it is about, reusing an open app window.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin)
+      if (win) return win.focus().then((w) => (w || win).navigate(target)).catch(() => self.clients.openWindow(target))
+      return self.clients.openWindow(target)
+    }),
+  )
+})

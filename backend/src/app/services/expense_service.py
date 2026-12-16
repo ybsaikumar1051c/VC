@@ -10,6 +10,7 @@ from app.database.supabase_client import SupabaseClient
 from app.schemas.common import Page
 from app.schemas.expense import CategoryCreate, CategoryUpdate, ExpenseCreate, ExpenseDecision, ExpensePayment, ExpenseUpdate
 from app.services._query import page_of, safe_search
+from app.services import push_service
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
 
@@ -127,7 +128,13 @@ async def create_expense(db: SupabaseClient, ctx: FestivalContext, payload: Expe
         row = await db.select_one("expenses", ctx.token, {"reference": f"eq.{reference}", "select": "id"})
         if not row:
             raise
-    return await get_expense(db, ctx, row["id"])
+    expense = await get_expense(db, ctx, row["id"])
+    if expense.get("status") == "pending":
+        await push_service.notify(
+            db, ctx, permission="expenses.approve", tag="bill-approve", url=f"/expenses/{expense['id']}",
+            title="New bill to approve", body=f"{expense['title']} · {push_service.format_inr(expense['amount_paise'])}",
+        )
+    return expense
 
 
 async def decide_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, payload: ExpenseDecision) -> dict[str, Any]:
@@ -135,7 +142,20 @@ async def decide_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: s
     await db.rpc(
         "decide_expense", ctx.token, {"p_expense": expense_id, "p_decision": payload.decision, "p_remarks": payload.remarks}
     )
-    return await get_expense(db, ctx, expense_id)
+    expense = await get_expense(db, ctx, expense_id)
+    amount = push_service.format_inr(expense.get("amount_paise"))
+    if payload.decision == "approved":
+        await push_service.notify(
+            db, ctx, permission="expenses.pay", users=[expense.get("submitted_by")], tag="bill-approved", url=f"/expenses/{expense_id}",
+            title="Bill approved", body=f"{expense['title']} · {amount} · ready to pay",
+        )
+    else:
+        reason = f" · {payload.remarks}" if payload.remarks else ""
+        await push_service.notify(
+            db, ctx, users=[expense.get("submitted_by")], tag="bill-rejected", url=f"/expenses/{expense_id}",
+            title="Bill rejected", body=f"{expense['title']} · {amount}{reason}",
+        )
+    return expense
 
 
 async def pay_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, payload: ExpensePayment) -> dict[str, Any]:
@@ -144,7 +164,12 @@ async def pay_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str,
     if payload.paid_on is not None:
         params["p_paid_on"] = payload.paid_on.isoformat()
     await db.rpc("pay_expense", ctx.token, params)
-    return await get_expense(db, ctx, expense_id)
+    expense = await get_expense(db, ctx, expense_id)
+    await push_service.notify(
+        db, ctx, users=[expense.get("submitted_by")], tag="bill-paid", url=f"/expenses/{expense_id}",
+        title="Bill paid", body=f"{expense['title']} · {push_service.format_inr(expense.get('amount_paise'))}",
+    )
+    return expense
 
 
 async def _ensure_in_festival(db: SupabaseClient, ctx: FestivalContext, expense_id: str) -> None:

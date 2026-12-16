@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CheckCircle2, Download, ExternalLink, FileText, ImageIcon, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
+import { Camera, CheckCircle2, Download, ExternalLink, FileText, ImageIcon, Images, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -8,7 +8,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged } from '@/hooks/useFetch'
 import { errorMessage } from '@/services/api'
-import { ACCEPTED_TYPES, checkFile, uploadService } from '@/services/uploadService'
+import { ACCEPTED_TYPES, checkFile, normalizeFile, uploadService } from '@/services/uploadService'
 import type { FileAttachment } from '@/types/transaction'
 
 interface Pending {
@@ -37,11 +37,13 @@ export function FileUpload({
   compact?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [items, setItems] = useState<Pending[]>([])
 
   async function handleFiles(files: FileList | File[]) {
-    for (const file of Array.from(files)) {
+    for (const raw of Array.from(files)) {
+      const file = normalizeFile(raw)
       const problem = checkFile(file)
       if (problem) {
         toast.error(problem)
@@ -92,14 +94,44 @@ export function FileUpload({
           <UploadCloud className="h-5 w-5" />
         </motion.div>
         <p className="text-sm font-medium">{dragging ? 'Drop to upload' : 'Upload bill or photo'}</p>
-        <p className="text-xs text-muted-foreground">Drag & drop or tap to choose · photos are shrunk to save space · PDF up to 10 MB</p>
+        <p className="text-xs text-muted-foreground">Gallery, Google Photos, Files or Drive · several at once · photos are shrunk to save space · PDF up to 10 MB</p>
       </motion.button>
+      {/* Phones: camera, or the full chooser (gallery, Google Photos, Files, Drive). */}
+      <div className="grid grid-cols-2 gap-2 [@media(pointer:fine)]:hidden">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => cameraRef.current?.click()}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/50 disabled:opacity-50"
+        >
+          <Camera className="h-4 w-4 text-primary" /> Take photo
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent/50 disabled:opacity-50"
+        >
+          <Images className="h-4 w-4 text-primary" /> Gallery / files
+        </button>
+      </div>
+      {/* No `capture` here, so Android offers Camera, Gallery, Google Photos, Files and Drive. */}
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPTED_TYPES.join(',')}
-        capture="environment"
+        accept={[...ACCEPTED_TYPES, 'image/heif', '.heic', '.heif', '.jpg', '.jpeg', '.png', '.webp', '.pdf'].join(',')}
         multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void handleFiles(e.target.files)
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
         hidden
         onChange={(e) => {
           if (e.target.files) void handleFiles(e.target.files)

@@ -38,7 +38,7 @@ If a Chandha was wrong, set it to **Cancelled** or correct the amount from the l
 
 ## Expenses
 
-1. **Add expense**: choose the category, give a title, vendor and amount, and attach a photo of the bill. To remove a wrong photo, open it and tap **Delete** (the person who uploaded it, or an admin).
+1. **Add expense**: choose the category, give a title, vendor and amount, and attach a photo of the bill. On a phone, **Take photo** opens the camera; **Gallery / files** lets you pick from the gallery, Google Photos, Files or Drive (several at once; iPhone HEIC photos and PDFs work too). To remove a wrong photo, open it and tap **Delete** (the person who uploaded it, or an admin).
 2. A treasurer or admin **approves** it (or rejects it with a reason). You can't approve your own bill unless you're an admin.
 3. When the money is actually paid, the treasurer picks **Mark paid** and enters how it was paid. Only then does it leave the balance.
 
@@ -182,3 +182,14 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 3. Keep the signing key file from the zip safe: the same key is needed for every future version of the app.
 4. The zip also has `assetlinks.json`. Add it to the website at `/.well-known/assetlinks.json` so the app opens without a browser bar.
 
+## Notifications
+
+Get a phone or computer notification when a bill needs approving, is approved, rejected or paid. Nobody is notified about their own action.
+
+1. Open **Settings → Profile → Notifications** and turn on **Notifications on this device**. Allow the browser prompt.
+2. Tap **Send a test notification** to check it works. Tapping a notification opens that bill.
+3. Do this on each phone or computer you use. Signing out turns notifications off on that device.
+
+- **Who gets what:** a new bill goes to people who can approve bills; an approved bill goes to people who can pay and to whoever submitted it; rejected and paid bills go to whoever submitted them.
+- **iPhone / iPad:** needs iOS 16.4 or newer, and Chanda Book must be added to the Home Screen first (Share → Add to Home Screen). Open it from there, then turn notifications on.
+- **Blocked by mistake?** Allow notifications for the site in the browser or phone settings, then turn them on again here.

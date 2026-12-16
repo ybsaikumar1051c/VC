@@ -9,6 +9,20 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const MAX_PHOTO_BYTES = 40 * 1024 * 1024
 export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf']
 
+const BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heic', pdf: 'application/pdf',
+}
+
+/**
+ * Files from Google Photos, Drive or some galleries can arrive with no type
+ * (or image/heif): name the type from the file extension.
+ */
+export function normalizeFile(file: File): File {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const type = file.type === 'image/heif' ? 'image/heic' : file.type || BY_EXTENSION[ext] || ''
+  return type && type !== file.type ? new File([file], file.name, { type, lastModified: file.lastModified }) : file
+}
+
 /** Returns an error message, or null when the file can be uploaded. */
 export function checkFile(file: File): string | null {
   if (!ACCEPTED_TYPES.includes(file.type)) return `${file.name}: only images (JPG, PNG, WEBP, HEIC) or PDF`

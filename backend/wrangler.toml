@@ -4,6 +4,7 @@
 #   uv run pywrangler secret put SUPABASE_ANON_KEY
 #   uv run pywrangler secret put SUPABASE_SERVICE_ROLE_KEY
 #   uv run pywrangler secret put CLOUDINARY_URL
+#   uv run pywrangler secret put VAPID_PRIVATE_KEY   (push notifications)
 
 name = "chanda-book-api"
 account_id = "1f68f1c2bc310d9c8569148ab22eeb5c"
@@ -16,6 +17,9 @@ ENVIRONMENT = "production"
 # Comma-separated list of allowed frontend origins
 CORS_ORIGINS = "https://chanda-book-one.vercel.app"
 MAX_UPLOAD_BYTES = "10485760"
+# Push notifications: public half of the VAPID key pair (the private half is the
+# VAPID_PRIVATE_KEY secret). Changing it makes every device turn notifications on again.
+VAPID_PUBLIC_KEY = "BINZ8xWFLZ0rAyGEhb2VwUuvsfRCqD7LlV5vonP51_sLh8wCS4poNR0DUUuDubioK7JjuucHvVQ1tc5l6w-hKBg"
 
 [observability]
 enabled = true

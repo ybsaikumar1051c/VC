@@ -49,6 +49,10 @@ class Settings(BaseModel):
     cloudinary_url: str = ""
     max_upload_bytes: int = 10 * 1024 * 1024
     auth_cache_seconds: int = 60
+    # Web Push (VAPID) keys, base64url: public = uncompressed P-256 point, private = scalar.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -57,6 +61,10 @@ class Settings(BaseModel):
     @property
     def uploads_enabled(self) -> bool:
         return bool(self.cloudinary_url)
+
+    @property
+    def push_enabled(self) -> bool:
+        return bool(self.vapid_public_key and self.vapid_private_key)
 
 
 @lru_cache
@@ -71,4 +79,8 @@ def get_settings() -> Settings:
         cors_origins=origins,
         cloudinary_url=_env("CLOUDINARY_URL"),
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024))),
+        vapid_public_key=_env("VAPID_PUBLIC_KEY"),
+        vapid_private_key=_env("VAPID_PRIVATE_KEY"),
+        # Who runs the push sender (RFC 8292 asks for a contact): the website's address.
+        vapid_subject=_env("VAPID_SUBJECT") or (origins[0] if origins else "https://localhost"),
     )

@@ -10,3 +10,5 @@ uvicorn[standard]>=0.30
 # Tests
 pytest>=8.0
 pytest-asyncio>=0.23
+cryptography>=42      # Web Push tests (encryption + VAPID); the worker uses crypto.subtle
+http-ece>=1.2         # decrypts test pushes the way a browser would

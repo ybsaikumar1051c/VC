@@ -782,6 +782,9 @@ route('PATCH', '/auth/profile', ({ userId, body }) => {
   return u
 }, { festival: false })
 
+// notifications: not available in the demo ----------------------------
+route('GET', '/push/config', () => ({ enabled: false, public_key: null }), { festival: false })
+
 // dashboard ----------------------------------------------------------
 route('GET', '/dashboard', ({ fid }) => {
   const { out } = netByOrigin(fid)

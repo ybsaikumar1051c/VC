@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { useLocation, useOutlet } from 'react-router-dom'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 import { Loader } from '@/components/common/Loader'
@@ -7,10 +7,18 @@ import { MobileNavigation } from './MobileNavigation'
 import { Sidebar } from './Sidebar'
 import { YearBanner } from './YearSwitcher'
 import { InstallBanner } from './InstallApp'
+import { useAuth } from '@/hooks/useAuth'
+import { syncPush } from '@/lib/push'
 
 export function AppLayout() {
   const location = useLocation()
   const outlet = useOutlet()
+  const userId = useAuth().me?.user.id
+
+  // A device that has notifications on is registered again for whoever is signed in.
+  useEffect(() => {
+    if (userId) void syncPush()
+  }, [userId])
 
   // Keying by pathname remounts the page, so its <Page> enter animation plays on
   // every navigation. (An exit-then-enter AnimatePresence could stall and leave an
