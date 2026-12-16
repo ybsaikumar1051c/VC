@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { HandCoins, MailPlus, MoreVertical, ShieldCheck, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
+import { HandCoins, KeyRound, MailPlus, MoreVertical, Send, ShieldCheck, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -65,6 +65,17 @@ export default function Members() {
   const donorByEmail = useMemo(() => donorIndex(donors.data?.items ?? []), [donors.data])
   const donorFor = (m: FestivalMember) => (m.user?.email ? donorByEmail.get(m.user.email.toLowerCase()) : undefined)
 
+  async function sendLink(m: FestivalMember, kind: 'invite' | 'reset') {
+    try {
+      const r = kind === 'invite' ? await memberService.resendInvite(m.id) : await memberService.sendPasswordReset(m.id)
+      toast.success(r.sent === 'invite' ? `Invite sent again to ${r.email}` : `Password reset link sent to ${r.email}`, {
+        description: kind === 'invite' && r.sent === 'reset' ? 'They already have an account, so they got a set-password link instead.' : 'The link works once.',
+      })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+
   async function addAsDonor(m: FestivalMember) {
     try {
       await donorService.create({ full_name: m.user?.full_name || m.user?.email || 'Member', email: m.user?.email ?? null, phone: m.user?.phone ?? null })
@@ -107,8 +118,8 @@ export default function Members() {
         <EmptyState icon={Users} title="No members yet" description="Invite the treasurer and volunteers to get started." />
       ) : (
         <div className="space-y-6">
-          <MemberList title={`Active · ${active.length}`} rows={active} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onAddDonor={canAddDonor ? addAsDonor : undefined} />
-          {inactive.length > 0 && <MemberList title={`Deactivated · ${inactive.length}`} rows={inactive} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onAddDonor={canAddDonor ? addAsDonor : undefined} muted />}
+          <MemberList title={`Active · ${active.length}`} rows={active} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onSendLink={sendLink} onAddDonor={canAddDonor ? addAsDonor : undefined} />
+          {inactive.length > 0 && <MemberList title={`Deactivated · ${inactive.length}`} rows={inactive} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onSendLink={sendLink} onAddDonor={canAddDonor ? addAsDonor : undefined} muted />}
         </div>
       )}
 
@@ -145,6 +156,7 @@ function MemberList({
   onToggle,
   donorFor,
   onAddDonor,
+  onSendLink,
   muted,
 }: {
   title: string
@@ -155,6 +167,7 @@ function MemberList({
   onToggle: (m: FestivalMember) => void
   donorFor: (m: FestivalMember) => Donor | undefined
   onAddDonor?: (m: FestivalMember) => void
+  onSendLink: (m: FestivalMember, kind: 'invite' | 'reset') => void
   muted?: boolean
 }) {
   return (
@@ -208,6 +221,14 @@ function MemberList({
                             <ShieldCheck className="h-4 w-4" /> {ROLE_LABEL[r]}
                           </DropdownItem>
                         ))}
+                        <DropdownSeparator />
+                        <DropdownLabel>Email a link</DropdownLabel>
+                        <DropdownItem onSelect={() => onSendLink(m, 'invite')}>
+                          <Send className="h-4 w-4" /> Resend invite
+                        </DropdownItem>
+                        <DropdownItem onSelect={() => onSendLink(m, 'reset')}>
+                          <KeyRound className="h-4 w-4" /> Send password reset link
+                        </DropdownItem>
                         <DropdownSeparator />
                         <DropdownItem onSelect={() => onToggle(m)} className={m.is_active ? 'text-destructive' : undefined}>
                           {m.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}

@@ -43,6 +43,26 @@ async def update_role(
     return await member_service.update_role_permissions(db, ctx, code, payload.permissions)
 
 
+@router.post("/{member_id}/resend-invite")
+async def resend_invite(
+    member_id: str,
+    ctx: FestivalContext = Depends(require(Permission.MEMBERS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Email a fresh invite (or a set-password link if they already have an account)."""
+    return await member_service.resend_invite(db, ctx, member_id)
+
+
+@router.post("/{member_id}/send-password-reset")
+async def send_password_reset(
+    member_id: str,
+    ctx: FestivalContext = Depends(require(Permission.MEMBERS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Email the member a link to set a new password."""
+    return await member_service.send_password_reset(db, ctx, member_id)
+
+
 @router.patch("/{member_id}")
 async def update_member(
     member_id: str,

@@ -29,6 +29,13 @@ export default function Login() {
   const [demoBusy, setDemoBusy] = useState<string | null>(null)
   const { register, handleSubmit, formState } = useForm<FormValues>({ resolver: zodResolver(schema) })
 
+  // Set by index.html when an email link (invite / reset) was expired or already used.
+  const [linkError] = useState(() => {
+    const code = sessionStorage.getItem('vf-link-error')
+    sessionStorage.removeItem('vf-link-error')
+    return code
+  })
+
   if (status === 'signedIn') return <Navigate to={from} replace />
 
   const onSubmit = handleSubmit(async (values) => {
@@ -43,6 +50,12 @@ export default function Login() {
 
   return (
     <AuthShell title="Chanda Book" subtitle="Transparent festival accounts for your committee">
+      {linkError && (
+        <div role="alert" className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold">{linkError === 'otp_expired' ? 'This email link has expired or was already used' : 'This email link did not work'}</p>
+          <p className="mt-1 text-muted-foreground">Each link works only once. Ask your committee admin to resend the invite, or use “Forgot password?” below to get a new link.</p>
+        </div>
+      )}
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label="Email" htmlFor="email" error={formState.errors.email?.message}>
           <div className="relative">

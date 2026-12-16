@@ -1252,6 +1252,14 @@ route('POST', '/members', ({ fid, body }) => {
   if (db.members.some((m) => m.festival_id === fid && m.user_id === u!.id)) fail(409, 'conflict', 'This person is already a committee member.')
   return memberView(insert('members', 'festival_members', { id: uid(), festival_id: fid, user_id: u.id, role_code: body.role_code, is_active: true, created_at: now() }))
 }, { perm: 'members.manage' })
+route('POST', '/members/:id/resend-invite', ({ fid, params }) => {
+  const m = db.members.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Member not found')
+  return { sent: 'invite', email: db.users.find((u) => u.id === m.user_id)?.email }
+}, { perm: 'members.manage' })
+route('POST', '/members/:id/send-password-reset', ({ fid, params }) => {
+  const m = db.members.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Member not found')
+  return { sent: 'reset', email: db.users.find((u) => u.id === m.user_id)?.email }
+}, { perm: 'members.manage' })
 route('GET', '/members/roles', () => ({ roles: db.roles, permissions: ALL_PERMS }), { festival: false })
 route('PATCH', '/members/roles/:code', ({ params, body }) => {
   need(['treasurer', 'member'].includes(params[0]), 'Only treasurer and member roles can be edited')

@@ -44,6 +44,10 @@ export interface PreviousFestivalInput {
 export const memberService = {
   list: () => http.get<FestivalMember[]>('/members'),
   invite: (body: { email: string; full_name: string; role_code: RoleCode }) => http.post<FestivalMember>('/members', body),
+  /** Email a fresh invite (or a set-password link if they already have an account). */
+  resendInvite: (id: string) => http.post<{ sent: 'invite' | 'reset'; email: string }>(`/members/${id}/resend-invite`),
+  /** Email the member a link to set a new password. */
+  sendPasswordReset: (id: string) => http.post<{ sent: 'reset'; email: string }>(`/members/${id}/send-password-reset`),
   update: (id: string, body: { role_code?: RoleCode; is_active?: boolean }) => http.patch<FestivalMember>(`/members/${id}`, body),
   roles: () => http.get<{ roles: Role[]; permissions: string[] }>('/members/roles'),
   updateRole: (code: RoleCode, permissions: string[]) => http.patch<Role>(`/members/roles/${code}`, { permissions }),

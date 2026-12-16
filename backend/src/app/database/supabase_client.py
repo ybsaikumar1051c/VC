@@ -135,6 +135,11 @@ class SupabaseClient:
         )
         return response.json()
 
+    async def send_password_reset(self, email: str, redirect_to: str | None = None) -> None:
+        """Email a set-new-password link (for people who already have an account)."""
+        params = {"redirect_to": redirect_to} if redirect_to else None
+        await self._request("POST", f"{self.auth_url}/recover", headers=self._headers(None, service=True), params=params, json={"email": email})
+
     async def find_user_by_email(self, email: str) -> dict[str, Any] | None:
         """Look up an existing account by email (used before inviting).
 

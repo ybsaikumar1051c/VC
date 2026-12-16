@@ -57,6 +57,53 @@ async def list_members(db: SupabaseClient, ctx: FestivalContext) -> list[dict[st
     return rows
 
 
+def _password_link_target() -> str | None:
+    """Where invite / reset emails send people: the app's set-password page.
+
+    Supabase only honours it when the URL is in Authentication > URL Configuration
+    > Redirect URLs; otherwise it falls back to the project's Site URL.
+    """
+    origins = get_settings().cors_origins
+    return origins[0] + "/reset-password" if origins else None
+
+
+async def _member_email(db: SupabaseClient, ctx: FestivalContext, member_id: str) -> tuple[dict[str, Any], str]:
+    if not get_settings().supabase_service_role_key:
+        raise AppError("Sending emails requires SUPABASE_SERVICE_ROLE_KEY on the server.", status_code=503, code="not_configured")
+    validate_uuid(member_id)
+    member = await db.select_one("festival_members", ctx.token, {"id": f"eq.{member_id}", "festival_id": f"eq.{ctx.festival_id}", "select": MEMBER_SELECT})
+    email = ((member or {}).get("user") or {}).get("email")
+    if not member or not email:
+        raise NotFoundError("Member not found")
+    return member, email
+
+
+async def send_password_reset(db: SupabaseClient, ctx: FestivalContext, member_id: str) -> dict[str, Any]:
+    """Email a member a link to set a new password (admins, from Committee)."""
+    _member, email = await _member_email(db, ctx, member_id)
+    await db.send_password_reset(email, _password_link_target())
+    return {"sent": "reset", "email": email}
+
+
+async def resend_invite(db: SupabaseClient, ctx: FestivalContext, member_id: str) -> dict[str, Any]:
+    """Send a fresh link to a member whose invite expired or never arrived.
+
+    People who never finished signing up get the invitation again; people who
+    already have a password get a set-new-password email instead.
+    """
+    member, email = await _member_email(db, ctx, member_id)
+    target = _password_link_target()
+    try:
+        await db.invite_user(email, {"full_name": member["user"].get("full_name")}, target)
+        return {"sent": "invite", "email": email}
+    except AppError as exc:
+        text = exc.message.lower()
+        if exc.status_code != 422 and "registered" not in text and "exists" not in text:
+            raise
+    await db.send_password_reset(email, target)
+    return {"sent": "reset", "email": email}
+
+
 async def invite_member(db: SupabaseClient, ctx: FestivalContext, payload: MemberInvite) -> dict[str, Any]:
     settings = get_settings()
     if not settings.supabase_service_role_key:
@@ -67,8 +114,7 @@ async def invite_member(db: SupabaseClient, ctx: FestivalContext, payload: Membe
     if existing:
         user_id = existing["id"]
     else:
-        redirect = settings.cors_origins[0] + "/reset-password" if settings.cors_origins else None
-        invited = await db.invite_user(email, {"full_name": payload.full_name}, redirect)
+        invited = await db.invite_user(email, {"full_name": payload.full_name}, _password_link_target())
         user_id = invited.get("id") or (invited.get("user") or {}).get("id")
         if not user_id:
             raise AppError("Supabase did not return the invited user.", status_code=502, code="upstream_error")

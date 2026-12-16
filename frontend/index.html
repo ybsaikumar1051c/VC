@@ -21,6 +21,18 @@
         const t = localStorage.getItem('vf-theme')
         if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
       } catch (e) {}
+      // Links from invite / password emails, before the app reads the URL:
+      // an expired link goes to sign-in with a message; a valid one always
+      // opens the set-password page (even if Supabase sent it to the home page).
+      try {
+        const h = new URLSearchParams(location.hash.slice(1))
+        if (h.get('error_code') || h.get('error')) {
+          sessionStorage.setItem('vf-link-error', h.get('error_code') || h.get('error'))
+          history.replaceState(null, '', '/login')
+        } else if (/^(invite|recovery|signup)$/.test(h.get('type') || '') && location.pathname !== '/reset-password') {
+          history.replaceState(null, '', '/reset-password' + location.hash)
+        }
+      } catch (e) {}
     </script>
   </head>
   <body>

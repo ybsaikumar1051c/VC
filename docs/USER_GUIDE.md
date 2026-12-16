@@ -145,4 +145,4 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text â
 - **Linked by email:** a member and a donor with the same email are the same person. Members show a **Donor** badge (tap it to open the donor), and a donor's page shows **Committee member/treasurer/admin**.
 - **Add as donor:** a member who is not on the donor list has an **Add as donor** button.
 - **Invite to committee:** on a donor's page, admins can invite that donor straight away.
-
+- **Resend invite / Send password reset link:** in Committee, open a member's â‹® menu. Each email link works only once; an expired link opens the sign-in page with a message.

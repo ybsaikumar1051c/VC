@@ -103,6 +103,8 @@ Body for both: `{"kind": "chandha" | "expense", "rows": [{"line": 4, "name": "Ra
 |---|---|---|---|
 | GET | `/uploads/{id}/file` | | Any member of the file's festival. Streams the file (private, never a public link) |
 | DELETE | `/uploads/{id}` | | The uploader, or `settings.manage`. Deletes the record and the file in Cloudinary. 204 |
+| POST | `/members/{id}/resend-invite` | | `members.manage`. Emails a fresh invite; people who already have an account get a set-password link |
+| POST | `/members/{id}/send-password-reset` | | `members.manage`. Emails the member a set-new-password link |
 | GET | `/uploads/storage` | | `settings.manage`. Cloudinary plan usage: storage, files, credits % |
 
 ### Ledger

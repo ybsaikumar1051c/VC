@@ -80,3 +80,58 @@ def test_find_user_by_email_uses_auth_admin_and_matches_exactly():
     assert found["id"] == "u-2" and missing is None
     assert seen["path"] == "/auth/v1/admin/users" and seen["filter"] == "someone@example.com"
     assert seen["apikey"] == "sb_secret_b"
+
+
+def test_resend_invite_falls_back_to_password_reset(client, fake_db):
+    import uuid
+
+    from app.core.exceptions import AppError
+    from tests.conftest import FESTIVAL_ID, headers
+
+    member = {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "user_id": "u-9", "role_code": "member",
+              "user": {"id": "u-9", "email": "new@example.com", "full_name": "New Person"}}
+    fake_db.tables["festival_members"].append(member)
+    sent = []
+
+    async def invite_user(email, metadata, redirect_to=None):
+        sent.append(("invite", email, redirect_to))
+        if email == "new@example.com" and len(sent) > 1:
+            raise AppError("A user with this email address has already been registered")
+        return {"id": "u-9"}
+
+    async def send_password_reset(email, redirect_to=None):
+        sent.append(("reset", email, redirect_to))
+
+    fake_db.invite_user = invite_user
+    fake_db.send_password_reset = send_password_reset
+
+    url = f"/api/v1/members/{member['id']}/resend-invite"
+    assert client.post(url, headers=headers("member-token")).status_code == 403
+    first = client.post(url, headers=headers())
+    assert first.status_code == 200 and first.json()["sent"] == "invite"
+    second = client.post(url, headers=headers())
+    assert second.json()["sent"] == "reset"
+    assert [s[0] for s in sent] == ["invite", "invite", "reset"]
+    assert all(s[2] and s[2].endswith("/reset-password") for s in sent)
+
+
+def test_admin_sends_password_reset_link(client, fake_db):
+    import uuid
+
+    from tests.conftest import FESTIVAL_ID, headers
+
+    member = {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "user_id": "u-8", "role_code": "member",
+              "user": {"id": "u-8", "email": "old@example.com", "full_name": "Old Member"}}
+    fake_db.tables["festival_members"].append(member)
+    sent = []
+
+    async def send_password_reset(email, redirect_to=None):
+        sent.append((email, redirect_to))
+
+    fake_db.send_password_reset = send_password_reset
+    url = f"/api/v1/members/{member['id']}/send-password-reset"
+    assert client.post(url, headers=headers("treasurer-token")).status_code == 403
+    res = client.post(url, headers=headers())
+    assert res.status_code == 200 and res.json() == {"sent": "reset", "email": "old@example.com"}
+    assert sent[0][0] == "old@example.com" and sent[0][1].endswith("/reset-password")
+    assert client.post(f"/api/v1/members/{uuid.uuid4()}/send-password-reset", headers=headers()).status_code == 404
