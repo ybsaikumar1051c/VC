@@ -75,7 +75,7 @@ export function BulkBar<T extends { id: string }>({
           {`Select all ${totalMatching}`}
         </button>
       )}
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto [&>button:first-child]:flex-1 sm:[&>button:first-child]:flex-none">
         {children}
         {count > 0 && (
           <Button size="sm" variant="ghost" onClick={() => onChange(new Map())} disabled={busy}>

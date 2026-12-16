@@ -133,11 +133,11 @@ export function DataTable<T extends { id: string }>({
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0, transition: { delay: Math.min(i, 10) * 0.03 } }}
             onClick={rowHref ? () => navigate(rowHref(row)) : undefined}
-            className={cn('px-4 py-3', rowHref && 'cursor-pointer active:bg-accent/50', selection && 'flex items-center gap-3', sel?.has(row.id) && 'bg-primary/5')}
+            className={cn('px-4 py-3', rowHref && 'cursor-pointer active:bg-accent/50', selection && 'flex items-start gap-3', sel?.has(row.id) && 'bg-primary/5')}
           >
             {selection ? (
               <>
-                <Checkbox checked={!!sel?.has(row.id)} onChange={(on) => toggle(row, on)} label="Select" />
+                <Checkbox checked={!!sel?.has(row.id)} onChange={(on) => toggle(row, on)} label="Select" className="mt-0.5" />
                 <div className="min-w-0 flex-1">{mobile(row)}</div>
               </>
             ) : (

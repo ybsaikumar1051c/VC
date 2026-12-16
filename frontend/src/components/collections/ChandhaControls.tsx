@@ -212,7 +212,7 @@ export function ChandhaBulkActions({ rows, onDone }: { rows: Collection[]; onDon
           return { value: s.value, label: `${s.label} (${n})`, icon: s.icon, disabled: n === 0 }
         })}
         disabled={rows.length === 0}
-        className="h-9 w-52 border-primary/40 font-medium data-[placeholder]:text-foreground"
+        className="h-9 w-full border-primary/40 font-medium data-[placeholder]:text-foreground sm:w-52"
       />
       <ConfirmDialog
         open={!!target}

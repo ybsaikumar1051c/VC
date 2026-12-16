@@ -381,7 +381,7 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
         align="end"
         options={options}
         disabled={rows.length === 0}
-        className="h-9 w-52 border-primary/40 font-medium data-[placeholder]:text-foreground"
+        className="h-9 w-full border-primary/40 font-medium data-[placeholder]:text-foreground sm:w-52"
       />
       <ConfirmDialog
         open={action === 'approve' || action === 'pending'}

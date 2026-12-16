@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, HandCoins, Plus } from 'lucide-react'
+import { CalendarDays, Download, HandCoins, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChandhaAmount, ChandhaBulkActions, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
 import { BulkBar } from '@/components/common/BulkBar'
@@ -179,16 +179,21 @@ export default function Chandha() {
             rowHref={(c) => `/collections/${c.id}`}
             selection={canEdit ? { selected, onChange: setSelected } : undefined}
             mobile={(c) => (
-              <div className="flex items-center gap-3">
-                <Avatar name={c.donor?.full_name} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{c.donor?.full_name}</p>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    <StatusBadge status={chandhaState(c.status)} /> {formatDate(c.collected_on)}
-                  </div>
+              // Phone card: name / status + amount / date + call & WhatsApp
+              <div className="min-w-0 space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <Avatar name={c.donor?.full_name} className="h-8 w-8 text-xs" />
+                  <p className="min-w-0 break-words font-semibold leading-snug">{c.donor?.full_name}</p>
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  <p className="font-semibold tabular">{formatINR(c.amount_paise)}</p>
+                <div className="flex items-center justify-between gap-3">
+                  <StatusBadge status={chandhaState(c.status)} />
+                  <p className="text-lg font-bold tabular">{formatINR(c.amount_paise)}</p>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <CalendarDays className="h-4 w-4" />
+                    {formatDate(c.collected_on)}
+                  </span>
                   <ContactButtons phone={c.donor?.phone} name={c.donor?.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
                 </div>
               </div>
