@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, HandCoins, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ChandhaAmount, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
+import { ChandhaAmount, ChandhaBulkActions, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
+import { BulkBar } from '@/components/common/BulkBar'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
 import { Page } from '@/components/common/Motion'
@@ -53,6 +54,13 @@ export default function Chandha() {
     () => collectionService.list({ status, payment_mode: mode, search: q, page, page_size: pageSize }),
     [status, mode, q, page, pageSize],
   )
+  // Bulk selection: kept across pages, cleared when the filters change.
+  const [selected, setSelected] = useState<Map<string, Collection>>(new Map())
+  useEffect(() => setSelected(new Map()), [status, mode, q])
+  async function selectAllMatching() {
+    const all = await fetchAllPages((p, size) => collectionService.list({ status, payment_mode: mode, search: q, page: p, page_size: size }))
+    setSelected(new Map(all.map((c) => [c.id, c])))
+  }
 
   async function exportCsv() {
     try {
@@ -159,6 +167,11 @@ export default function Chandha() {
             </span>
           </div>
         )}
+        {canEdit && (
+          <BulkBar count={selected.size} pageCount={data?.items.length ?? 0} totalMatching={data?.total ?? 0} onSelectAllMatching={selectAllMatching} onClear={() => setSelected(new Map())}>
+            <ChandhaBulkActions rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
+          </BulkBar>
+        )}
         {error && !data ? (
           <ErrorState message={error} onRetry={reload} />
         ) : (
@@ -168,6 +181,7 @@ export default function Chandha() {
             refreshing={refreshing}
             columns={columns}
             rowHref={(c) => `/collections/${c.id}`}
+            selection={canEdit ? { selected, onChange: setSelected } : undefined}
             mobile={(c) => (
               <div className="flex items-center gap-3">
                 <Avatar name={c.donor?.full_name} />

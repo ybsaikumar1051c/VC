@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download, Plus, ReceiptIndianRupee, Tags } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { BulkBar } from '@/components/common/BulkBar'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
 import { Page } from '@/components/common/Motion'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Pagination } from '@/components/common/Pagination'
 import { SearchBar } from '@/components/common/SearchBar'
-import { ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
+import { ExpenseBulkActions, ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -48,6 +49,14 @@ export default function Expenses() {
     () => expenseService.list({ status, category_id: category, search: q, page, page_size: pageSize }),
     [status, category, q, page, pageSize],
   )
+  // Bulk selection: kept across pages, cleared when the filters change.
+  const canBulk = can('expenses.approve') || can('expenses.pay') || can('transactions.reverse')
+  const [selected, setSelected] = useState<Map<string, Expense>>(new Map())
+  useEffect(() => setSelected(new Map()), [status, category, q])
+  async function selectAllMatching() {
+    const all = await fetchAllPages((p, size) => expenseService.list({ status, category_id: category, search: q, page: p, page_size: size }))
+    setSelected(new Map(all.map((e) => [e.id, e])))
+  }
 
   async function exportCsv() {
     try {
@@ -132,6 +141,11 @@ export default function Expenses() {
         </div>
       </div>
       <Card className="overflow-hidden">
+        {canBulk && (
+          <BulkBar count={selected.size} pageCount={data?.items.length ?? 0} totalMatching={data?.total ?? 0} onSelectAllMatching={selectAllMatching} onClear={() => setSelected(new Map())}>
+            <ExpenseBulkActions rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
+          </BulkBar>
+        )}
         {error && !data ? (
           <ErrorState message={error} onRetry={reload} />
         ) : (
@@ -141,6 +155,7 @@ export default function Expenses() {
             refreshing={refreshing}
             columns={columns}
             rowHref={(e) => `/expenses/${e.id}`}
+            selection={canBulk ? { selected, onChange: setSelected } : undefined}
             mobile={(e) => (
               <div className="flex items-center gap-3">
                 <span className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: e.category?.color }} />

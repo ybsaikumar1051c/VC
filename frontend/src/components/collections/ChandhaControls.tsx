@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Ban, CheckCircle2, ChevronDown, Clock, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
+import { runBulk } from '@/components/common/BulkBar'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Select } from '@/components/ui/select'
 import { notifyDataChanged } from '@/hooks/useFetch'
@@ -184,5 +185,54 @@ export function ChandhaAmount({ c, className, size = 'default' }: { c: Collectio
       <Pencil className="h-3.5 w-3.5 text-muted-foreground opacity-40 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
       <span className="sr-only">Change amount</span>
     </button>
+  )
+}
+
+/** Bulk status change for the selected Chandha rows (rows already in that state are skipped). */
+export function ChandhaBulkActions({ rows, onDone }: { rows: Collection[]; onDone: () => void }) {
+  const [target, setTarget] = useState<ChandhaState | null>(null)
+  const [progress, setProgress] = useState(0)
+  const eligible = target ? rows.filter((r) => chandhaState(r.status) !== target) : []
+  const total = eligible.reduce((s, r) => s + r.amount_paise, 0)
+  const meta = target ? CHANDHA_STATES.find((s) => s.value === target)! : null
+  return (
+    <>
+      <Select
+        value=""
+        onValueChange={(v) => {
+          setProgress(0)
+          setTarget(v as ChandhaState)
+        }}
+        placeholder="Change status…"
+        aria-label="Change status of selected Chandha"
+        align="end"
+        options={CHANDHA_STATES.map((s) => {
+          const n = rows.filter((r) => chandhaState(r.status) !== s.value).length
+          return { value: s.value, label: `${s.label} (${n})`, icon: s.icon, disabled: n === 0 }
+        })}
+        triggerClassName="h-9 min-w-[11rem]"
+      />
+      <ConfirmDialog
+        open={!!target}
+        onOpenChange={(o) => !o && setTarget(null)}
+        title={meta ? `Mark ${eligible.length} Chandha as ${meta.label}?` : ''}
+        description={
+          target === 'received'
+            ? `${formatINR(total)} is added to the balance, with a receipt for each.${progress ? ` Done ${progress} of ${eligible.length}…` : ''}`
+            : target === 'cancelled'
+              ? `${formatINR(total)} in total. Collected ones come out of the balance and their receipts are cancelled; the ledger keeps reversal entries.${progress ? ` Done ${progress} of ${eligible.length}…` : ''}`
+              : `${formatINR(total)} in total. Not counted in the balance until collected.${progress ? ` Done ${progress} of ${eligible.length}…` : ''}`
+        }
+        confirmLabel={meta ? `Mark ${meta.label}` : 'Confirm'}
+        variant={target === 'cancelled' ? 'destructive' : 'default'}
+        onConfirm={async () => {
+          const t = target!
+          const label = CHANDHA_STATES.find((s) => s.value === t)!.label
+          const { ok } = await runBulk(eligible, (r) => collectionService.update(r.id, { status: t }), (n) => `${n} Chandha marked ${label}`, setProgress)
+          if (ok && t === 'received') celebrate()
+          onDone()
+        }}
+      />
+    </>
   )
 }

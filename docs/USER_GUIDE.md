@@ -146,3 +146,10 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 - **Add as donor:** a member who is not on the donor list has an **Add as donor** button.
 - **Invite to committee:** on a donor's page, admins can invite that donor straight away.
 - **Resend invite / Send password reset link:** in Committee, open a member's ⋮ menu. Each email link works only once; an expired link opens the sign-in page with a message.
+
+## Changing many at once (Chandha and Expenses)
+
+- Tick the box on each row, or the box in the header to **select all on this page**. Once the page is selected, **Select all N** picks every record that matches the current tab, search and filters.
+- Use **Change status…** in the bar that appears. Chandha: Collected / Pending / Cancelled. Expenses: Approve, Mark paid, Back to approval, Reject, Reverse payment. The number next to each option is how many of the selected rows it applies to; the others are left as they are.
+- Each record goes through the same rules and ledger entries as changing it on its own. If some cannot be changed (for example a bill you submitted yourself needs someone else to approve it), the message says how many and why.
+

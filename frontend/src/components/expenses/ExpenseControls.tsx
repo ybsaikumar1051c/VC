@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Ban, CheckCircle2, ChevronDown, Clock, Info, Loader2, Pencil, RotateCcw, Wallet, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { runBulk } from '@/components/common/BulkBar'
 import { celebrate } from '@/components/common/Celebration'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { AmountInput } from '@/components/forms/AmountInput'
@@ -315,5 +316,99 @@ export function ExpenseEditButton({ e, label }: { e: Expense; label?: boolean })
       )}
       <ExpenseEditDialog e={e} open={open} onOpenChange={setOpen} />
     </span>
+  )
+}
+
+type BulkExpenseAction = 'approve' | 'reject' | 'pending' | 'pay' | 'reverse'
+
+/** Bulk status change for the selected bills. Each action only touches bills it applies to. */
+export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: () => void }) {
+  const { can } = useAuth()
+  const [action, setAction] = useState<BulkExpenseAction | null>(null)
+  const [progress, setProgress] = useState(0)
+  const approver = can('expenses.approve')
+  const ACTIONS: { value: BulkExpenseAction; label: string; icon: typeof Clock; from: ExpenseStatus[]; allowed: boolean }[] = [
+    { value: 'approve', label: 'Approve', icon: CheckCircle2, from: ['pending'], allowed: approver },
+    { value: 'pay', label: 'Mark paid', icon: Wallet, from: ['approved'], allowed: can('expenses.pay') },
+    { value: 'pending', label: 'Back to approval', icon: Clock, from: ['approved', 'rejected'], allowed: approver },
+    { value: 'reject', label: 'Reject', icon: XCircle, from: ['pending', 'approved'], allowed: approver },
+    { value: 'reverse', label: 'Reverse payment', icon: Ban, from: ['paid'], allowed: can('transactions.reverse') },
+  ]
+  const current = ACTIONS.find((a) => a.value === action)
+  const eligible = current ? rows.filter((r) => current.from.includes(r.status)) : []
+  const total = eligible.reduce((s, r) => s + r.amount_paise, 0)
+  const skipped = rows.length - eligible.length
+  const note = `${skipped ? ` ${skipped} other selected bill${skipped === 1 ? '' : 's'} will be left as they are.` : ''}${progress ? ` Done ${progress} of ${eligible.length}…` : ''}`
+
+  async function run(apply: (e: Expense) => Promise<unknown>, verb: string) {
+    await runBulk(eligible, apply, (n) => `${n} bill${n === 1 ? '' : 's'} ${verb}`, setProgress)
+    setAction(null)
+    onDone()
+  }
+
+  const options = ACTIONS.filter((a) => a.allowed).map((a) => {
+    const n = rows.filter((r) => a.from.includes(r.status)).length
+    return { value: a.value, label: `${a.label} (${n})`, icon: a.icon, disabled: n === 0 }
+  })
+  if (!options.length) return null
+
+  return (
+    <>
+      <Select
+        value=""
+        onValueChange={(v) => {
+          setProgress(0)
+          setAction(v as BulkExpenseAction)
+        }}
+        placeholder="Change status…"
+        aria-label="Change status of selected bills"
+        align="end"
+        options={options}
+        triggerClassName="h-9 min-w-[11rem]"
+      />
+      <ConfirmDialog
+        open={action === 'approve' || action === 'pending'}
+        onOpenChange={(o) => !o && setAction(null)}
+        title={action === 'approve' ? `Approve ${eligible.length} bill${eligible.length === 1 ? '' : 's'}?` : `Send ${eligible.length} bill${eligible.length === 1 ? '' : 's'} back to approval?`}
+        description={`${formatINR(total)} in total.${action === 'approve' ? ' Bills you submitted yourself need someone else to approve them, unless you are an admin.' : ''}${note}`}
+        confirmLabel={action === 'approve' ? 'Approve' : 'Back to approval'}
+        onConfirm={() =>
+          action === 'approve'
+            ? run((e) => expenseService.decide(e.id, 'approved', 'Approved'), 'approved')
+            : run((e) => expenseService.reopen(e.id), 'sent back to approval')
+        }
+      />
+      <ConfirmDialog
+        open={action === 'reject' || action === 'reverse'}
+        onOpenChange={(o) => !o && setAction(null)}
+        title={action === 'reject' ? `Reject ${eligible.length} bill${eligible.length === 1 ? '' : 's'}?` : `Reverse ${eligible.length} payment${eligible.length === 1 ? '' : 's'}?`}
+        description={
+          action === 'reject'
+            ? `${formatINR(total)} in total. Nothing is paid; whoever submitted each bill can fix it and send it again.${note}`
+            : `${formatINR(total)} goes back into the balance. The ledger keeps each payment and adds a reversal entry.${note}`
+        }
+        confirmLabel={action === 'reject' ? 'Reject' : 'Reverse payments'}
+        variant="destructive"
+        reasonLabel="Reason"
+        reasonPlaceholder={action === 'reject' ? 'e.g. Bill photos missing' : 'e.g. Paid twice, vendor refunded'}
+        onConfirm={(reason) =>
+          action === 'reject'
+            ? run(async (e) => {
+                if (e.status === 'approved') await expenseService.reopen(e.id)
+                await expenseService.decide(e.id, 'rejected', reason)
+              }, 'rejected')
+            : run((e) => expenseService.reverse(e.id, reason), 'reversed')
+        }
+      />
+      <PaymentDialog
+        open={action === 'pay'}
+        onOpenChange={(o) => !o && setAction(null)}
+        amount={total}
+        name={`${eligible.length} approved bill${eligible.length === 1 ? '' : 's'}`}
+        title="Record bill payments"
+        confirmLabel={`Mark ${eligible.length} paid`}
+        onPay={(mode, ref) => run((e) => expenseService.pay(e.id, mode, ref), 'paid')}
+      />
+    </>
   )
 }
