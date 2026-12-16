@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Ban, CheckCircle2, ChevronDown, Clock, Info, Loader2, Pencil, RotateCcw, Wallet, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, Info, ListChecks, Loader2, Pencil, RotateCcw, Wallet, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { runBulk } from '@/components/common/BulkBar'
 import { celebrate } from '@/components/common/Celebration'
@@ -361,10 +361,12 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
           setAction(v as BulkExpenseAction)
         }}
         placeholder="Change status…"
+        renderValue={() => <span className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-primary" />{`Change status (${rows.length})`}</span>}
         aria-label="Change status of selected bills"
         align="end"
         options={options}
-        triggerClassName="h-9 min-w-[11rem]"
+        disabled={rows.length === 0}
+        className="h-9 w-52 border-primary/40 font-medium data-[placeholder]:text-foreground"
       />
       <ConfirmDialog
         open={action === 'approve' || action === 'pending'}

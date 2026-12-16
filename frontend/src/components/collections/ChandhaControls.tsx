@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, Loader2, Pencil } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, ListChecks, Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { celebrate } from '@/components/common/Celebration'
 import { runBulk } from '@/components/common/BulkBar'
@@ -204,13 +204,15 @@ export function ChandhaBulkActions({ rows, onDone }: { rows: Collection[]; onDon
           setTarget(v as ChandhaState)
         }}
         placeholder="Change status…"
+        renderValue={() => <span className="flex items-center gap-2"><ListChecks className="h-4 w-4 text-primary" />{`Change status (${rows.length})`}</span>}
         aria-label="Change status of selected Chandha"
         align="end"
         options={CHANDHA_STATES.map((s) => {
           const n = rows.filter((r) => chandhaState(r.status) !== s.value).length
           return { value: s.value, label: `${s.label} (${n})`, icon: s.icon, disabled: n === 0 }
         })}
-        triggerClassName="h-9 min-w-[11rem]"
+        disabled={rows.length === 0}
+        className="h-9 w-52 border-primary/40 font-medium data-[placeholder]:text-foreground"
       />
       <ConfirmDialog
         open={!!target}

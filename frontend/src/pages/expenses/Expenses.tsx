@@ -142,7 +142,7 @@ export default function Expenses() {
       </div>
       <Card className="overflow-hidden">
         {canBulk && (
-          <BulkBar count={selected.size} pageCount={data?.items.length ?? 0} totalMatching={data?.total ?? 0} onSelectAllMatching={selectAllMatching} onClear={() => setSelected(new Map())}>
+          <BulkBar selected={selected} onChange={setSelected} pageRows={data?.items ?? []} pageBusy={loading || refreshing} totalMatching={data?.total ?? 0} onSelectAllMatching={selectAllMatching}>
             <ExpenseBulkActions rows={[...selected.values()]} onDone={() => setSelected(new Map())} />
           </BulkBar>
         )}
