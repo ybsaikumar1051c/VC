@@ -74,6 +74,9 @@ export interface DashboardData {
     donor_count: number
     open_auctions: number
   }
+  /** The cash-flow range (028): festival start → today / its end, stretched to cover every entry. */
+  daily_from?: string
+  daily_until?: string
   daily: { date: string; credits_paise: number | null; debits_paise: number | null }[]
   expense_by_category: { category_id: string; name: string; color: string; amount_paise: number; budget_paise: number | null }[]
   recent_transactions: Transaction[]

@@ -63,6 +63,15 @@ class ExpenseDecision(BaseModel):
 class ExpensePayment(BaseModel):
     payment_mode: PaymentMode
     payment_reference: str | None = Field(default=None, max_length=80)
+    # The day the money actually left (migration 028); the ledger entry is dated that day.
+    paid_on: date | None = None
+
+    @field_validator("paid_on")
+    @classmethod
+    def _not_future(cls, v: date | None) -> date | None:
+        if v is not None and v > today_ist():
+            raise ValueError("The paid-on date cannot be in the future")
+        return v
 
 
 class CategoryCreate(BaseModel):

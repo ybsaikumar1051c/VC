@@ -27,6 +27,12 @@ import type { Direction, SourceType, Transaction } from '@/types/transaction'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate, formatDateTime } from '@/utils/date'
 
+/** The local calendar day of a timestamp (created_at is UTC). */
+function localDay(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function Transactions() {
   const { festival, can } = useAuth()
   const [direction, setDirection] = useState<Direction | ''>('')
@@ -120,7 +126,20 @@ export default function Transactions() {
         </div>
       ),
     },
-    { key: 'date', header: 'Date', cell: (t) => <span className="whitespace-nowrap text-muted-foreground">{formatDateTime(t.created_at)}</span> },
+    {
+      key: 'date',
+      header: 'Date',
+      cell: (t) =>
+        t.transaction_date && t.transaction_date !== localDay(t.created_at) ? (
+          // Booked on an earlier day than it was entered (e.g. a bill paid in September, recorded later).
+          <span className="whitespace-nowrap text-muted-foreground">
+            {formatDate(t.transaction_date)}
+            <span className="block text-xs">{`recorded ${formatDate(t.created_at)}`}</span>
+          </span>
+        ) : (
+          <span className="whitespace-nowrap text-muted-foreground">{formatDateTime(t.created_at)}</span>
+        ),
+    },
     {
       key: 'credit',
       header: 'Credit',

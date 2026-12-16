@@ -8,7 +8,7 @@ import { ErrorState } from '@/components/common/EmptyState'
 import { Loader } from '@/components/common/Loader'
 import { Page } from '@/components/common/Motion'
 import { DetailRow, PageHeader } from '@/components/common/PageHeader'
-import { ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
+import { defaultPaidOn, ExpenseEditButton, ExpenseStatusSelect } from '@/components/expenses/ExpenseControls'
 import { Timeline } from '@/components/common/Timeline'
 import { TransactionRow } from '@/components/dashboard/RecentTransactions'
 import { AttachmentGrid, FileUpload } from '@/components/forms/FileUpload'
@@ -26,7 +26,7 @@ import { CategoryChip } from './Expenses'
 
 export default function ExpenseDetails() {
   const { id = '' } = useParams()
-  const { can, me } = useAuth()
+  const { can, me, festival } = useAuth()
   const { data: e, loading, error, reload } = useFetch(() => expenseService.get(id), [id])
   const [rejectOpen, setRejectOpen] = useState(false)
   const [approveOpen, setApproveOpen] = useState(false)
@@ -204,8 +204,9 @@ export default function ExpenseDetails() {
         name={e.vendor ?? e.title}
         title="Record expense payment"
         confirmLabel="Mark as paid"
-        onPay={async (mode, ref) => {
-          await expenseService.pay(e.id, mode, ref)
+        paidOn={{ defaultDate: defaultPaidOn(e.expense_date, festival?.end_date) }}
+        onPay={async (mode, ref, date) => {
+          await expenseService.pay(e.id, mode, ref, date)
           toast.success('Payment recorded — debit posted to the ledger')
           notifyDataChanged()
         }}

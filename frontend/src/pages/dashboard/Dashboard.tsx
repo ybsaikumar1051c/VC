@@ -42,7 +42,7 @@ function greeting() {
 
 export default function Dashboard() {
   const { me, festival, can } = useAuth()
-  const { data, daily, periodEnded, loading, error, reload } = useDashboard()
+  const { data, daily, weekly, flowFrom, flowUntil, periodEnded, loading, error, reload } = useDashboard()
   const days = daysUntil(festival?.festival_date)
   const firstName = me?.user.full_name.split(' ')[0] ?? ''
   const { data: years } = useFetch(() => reportService.comparison(), [festival?.id], { enabled: !!festival })
@@ -179,12 +179,17 @@ export default function Dashboard() {
               <Card className="h-full">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-primary" /> Cash flow, {periodEnded ? 'final 30 days of the festival' : 'last 30 days'}
+                    <TrendingUp className="h-4 w-4 text-primary" />{' '}
+                    {flowFrom && flowUntil ? 'Cash flow over the festival' : `Cash flow, ${periodEnded ? 'final 30 days of the festival' : 'last 30 days'}`}
                   </CardTitle>
-                  <CardDescription>Daily money in (credits) and out (debits) from the ledger</CardDescription>
+                  <CardDescription>
+                    {flowFrom && flowUntil
+                      ? `${weekly ? 'Weekly' : 'Daily'} money in and out from the ledger, ${formatDate(flowFrom)} – ${formatDate(flowUntil)}`
+                      : 'Daily money in (credits) and out (debits) from the ledger'}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <CollectionChart data={daily} />
+                  <CollectionChart data={daily} weekly={weekly} />
                 </CardContent>
               </Card>
             </motion.div>

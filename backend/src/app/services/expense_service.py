@@ -140,11 +140,10 @@ async def decide_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: s
 
 async def pay_expense(db: SupabaseClient, ctx: FestivalContext, expense_id: str, payload: ExpensePayment) -> dict[str, Any]:
     validate_uuid(expense_id)
-    await db.rpc(
-        "pay_expense",
-        ctx.token,
-        {"p_expense": expense_id, "p_payment_mode": payload.payment_mode, "p_payment_reference": payload.payment_reference},
-    )
+    params: dict[str, Any] = {"p_expense": expense_id, "p_payment_mode": payload.payment_mode, "p_payment_reference": payload.payment_reference}
+    if payload.paid_on is not None:
+        params["p_paid_on"] = payload.paid_on.isoformat()
+    await db.rpc("pay_expense", ctx.token, params)
     return await get_expense(db, ctx, expense_id)
 
 

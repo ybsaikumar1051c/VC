@@ -44,7 +44,7 @@ export function useCanEditExpense() {
  * reverse) and greys out the ones the user's role can't do.
  */
 export function ExpenseStatusSelect({ e, className }: { e: Expense; className?: string }) {
-  const { can, me } = useAuth()
+  const { can, me, festival } = useAuth()
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<null | 'reject' | 'pay' | 'reverse'>(null)
   const meta = META[e.status]
@@ -151,14 +151,29 @@ export function ExpenseStatusSelect({ e, className }: { e: Expense; className?: 
         name={e.vendor ?? e.title}
         title="Record bill payment"
         confirmLabel="Mark as paid"
-        onPay={async (mode, ref) => {
-          await expenseService.pay(e.id, mode, ref)
+        paidOn={{ defaultDate: defaultPaidOn(e.expense_date, festival?.end_date) }}
+        onPay={async (mode, ref, date) => {
+          await expenseService.pay(e.id, mode, ref, date)
           toast.success(`${e.title}: paid`, { description: 'Debit posted to the ledger.' })
           notifyDataChanged()
         }}
       />
     </div>
   )
+}
+
+/** Default "paid on" day: today, or the bill's own date once the festival is over (bills entered late). */
+export function defaultPaidOn(expenseDate: string | null | undefined, festivalEnd: string | null | undefined): string {
+  const today = todayISO()
+  if (festivalEnd && festivalEnd < today && expenseDate) return expenseDate.slice(0, 10) < today ? expenseDate.slice(0, 10) : today
+  return today
+}
+
+/** A bill's own date as its paid-on day (never in the future). */
+function ownPaidOn(e: Expense): string {
+  const today = todayISO()
+  const d = e.expense_date?.slice(0, 10)
+  return d && d < today ? d : today
 }
 
 const schema = z.object({
@@ -323,7 +338,7 @@ type BulkExpenseAction = 'approve' | 'reject' | 'pending' | 'pay' | 'reverse'
 
 /** Bulk status change for the selected bills. Each action only touches bills it applies to. */
 export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: () => void }) {
-  const { can } = useAuth()
+  const { can, festival } = useAuth()
   const [action, setAction] = useState<BulkExpenseAction | null>(null)
   const [progress, setProgress] = useState(0)
   const approver = can('expenses.approve')
@@ -409,7 +424,8 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
         name={`${eligible.length} approved bill${eligible.length === 1 ? '' : 's'}`}
         title="Record bill payments"
         confirmLabel={`Mark ${eligible.length} paid`}
-        onPay={(mode, ref) => run((e) => expenseService.pay(e.id, mode, ref), 'paid')}
+        paidOn={{ defaultDate: defaultPaidOn(null, null), ownDate: true, ownDateDefault: !!festival?.end_date && festival.end_date < todayISO() }}
+        onPay={(mode, ref, date) => run((e) => expenseService.pay(e.id, mode, ref, date === null ? ownPaidOn(e) : date), 'paid')}
       />
     </>
   )

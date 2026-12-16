@@ -52,6 +52,34 @@ def test_approve_then_pay(client, fake_db):
     assert [c[0] for c in fake_db.rpc_calls] == ["decide_expense", "pay_expense"]
 
 
+def test_pay_with_paid_on_date(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    client.post(f"/api/v1/expenses/{expense['id']}/decision", headers=headers("treasurer-token"), json={"decision": "approved"})
+    pay = client.post(
+        f"/api/v1/expenses/{expense['id']}/pay", headers=headers("treasurer-token"), json={"payment_mode": "cash", "paid_on": "2025-09-15"}
+    )
+    assert pay.status_code == 200
+    assert fake_db.rpc_calls[-1] == (
+        "pay_expense",
+        {"p_expense": expense["id"], "p_payment_mode": "cash", "p_payment_reference": None, "p_paid_on": "2025-09-15"},
+    )
+
+
+def test_pay_without_date_does_not_send_one(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    client.post(f"/api/v1/expenses/{expense['id']}/decision", headers=headers("treasurer-token"), json={"decision": "approved"})
+    client.post(f"/api/v1/expenses/{expense['id']}/pay", headers=headers("treasurer-token"), json={"payment_mode": "cash"})
+    assert "p_paid_on" not in fake_db.rpc_calls[-1][1]
+
+
+def test_pay_future_date_rejected(client, fake_db):
+    expense = _expense(client, fake_db).json()
+    response = client.post(
+        f"/api/v1/expenses/{expense['id']}/pay", headers=headers("treasurer-token"), json={"payment_mode": "cash", "paid_on": "2999-01-01"}
+    )
+    assert response.status_code == 422
+
+
 def test_member_cannot_pay(client, fake_db):
     expense = _expense(client, fake_db).json()
     response = client.post(f"/api/v1/expenses/{expense['id']}/pay", headers=headers("member-token"), json={"payment_mode": "cash"})

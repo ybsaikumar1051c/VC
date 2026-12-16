@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowRight, CalendarClock, Crown, Download, Radio, Undo2, Wallet } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -25,7 +25,8 @@ import { auctionService } from '@/services/auctionService'
 import type { Auction } from '@/types/auction'
 import type { PaymentMode } from '@/types/user'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
-import { formatDate, formatDateTime } from '@/utils/date'
+import { formatDate, formatDateTime, todayISO } from '@/utils/date'
+import { DatePicker } from '@/components/forms/DatePicker'
 import { PAYMENT_MODES } from '../collections/AddCollection'
 import { ContactButtons } from '@/components/messages/ContactButtons'
 import { AuctionAmount, AuctionStatusSelect } from '@/components/auction/AuctionControls'
@@ -254,6 +255,7 @@ export function PaymentDialog({
   name,
   title = 'Record payment received',
   confirmLabel = 'Confirm payment',
+  paidOn,
   onPay,
 }: {
   open: boolean
@@ -262,11 +264,22 @@ export function PaymentDialog({
   name: string
   title?: string
   confirmLabel?: string
-  onPay: (mode: PaymentMode, ref?: string) => Promise<void>
+  /** Ask the day the money was paid (expenses). ownDate: offer "each bill's own date" for several bills. */
+  paidOn?: { defaultDate: string; ownDate?: boolean; ownDateDefault?: boolean }
+  /** date: the paid-on day; null = each bill's own date; undefined when not asked. */
+  onPay: (mode: PaymentMode, ref?: string, date?: string | null) => Promise<void>
 }) {
   const [mode, setMode] = useState<PaymentMode>('cash')
   const [ref, setRef] = useState('')
   const [busy, setBusy] = useState(false)
+  const [date, setDate] = useState('')
+  const [ownDate, setOwnDate] = useState(false)
+  useEffect(() => {
+    if (!open || !paidOn) return
+    setDate(paidOn.defaultDate)
+    setOwnDate(!!paidOn.ownDate && !!paidOn.ownDateDefault)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
   return (
     <Dialog
       open={open}
@@ -284,7 +297,8 @@ export function PaymentDialog({
             onClick={async () => {
               setBusy(true)
               try {
-                await onPay(mode, ref.trim() || undefined)
+                if (paidOn && !ownDate && !date) throw new Error('Choose the date it was paid.')
+                await onPay(mode, ref.trim() || undefined, paidOn ? (ownDate ? null : date) : undefined)
                 onOpenChange(false)
               } catch (e) {
                 toast.error(errorMessage(e))
@@ -318,6 +332,21 @@ export function PaymentDialog({
           <Field label="Transaction / cheque reference">
             <Input value={ref} onChange={(e) => setRef(e.target.value)} />
           </Field>
+        )}
+        {paidOn && (
+          <div className="space-y-2">
+            {paidOn.ownDate && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={ownDate} onChange={(e) => setOwnDate(e.target.checked)} />
+                Use each bill's own date
+              </label>
+            )}
+            {!ownDate && (
+              <Field label="Paid on" hint="The day the money was actually paid. The ledger entry is dated this day.">
+                <DatePicker value={date} onChange={(v) => setDate(v ?? '')} max={todayISO()} aria-label="Paid on" />
+              </Field>
+            )}
+          </div>
         )}
         <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">
           This posts one entry to the ledger. It can't be edited later — mistakes are corrected with a reversal entry.

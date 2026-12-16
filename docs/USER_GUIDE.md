@@ -162,3 +162,9 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text â
 - **Extra empty columns** add headed blank columns, such as *Amount received* or *Signature*, to fill in by hand after printing. *Taller rows for writing* leaves room in each row.
 - The sheet has a title, a coloured header that repeats on every printed page, borders on every cell, â‚¹ amounts and a total line. It prints across one page width. Your column choices are remembered for next time.
 
+## Paid-on date for bills, and the dashboard cash flow
+
+- **Mark paid** asks for the **Paid on** date: the day the money actually left. The ledger entry is dated that day. It defaults to today, or to the bill's own date once the festival is over. When marking several bills paid at once, tick **Use each bill's own date** to date each one by its bill.
+- The **Ledger** shows the booked date; when an entry was entered on a later day, "recorded <date>" appears under it.
+- The dashboard **Cash flow** covers the whole festival, from its start to today (or its last day), and further when entries are dated later. Long spans are shown week by week. The opening balance is not counted, because it is carried money, not festival cash flow.
+

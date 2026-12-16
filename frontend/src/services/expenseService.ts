@@ -9,8 +9,9 @@ export const expenseService = {
   create: (body: ExpenseInput, key: string) => http.post<Expense>('/expenses', body, withIdempotency(key)),
   decide: (id: string, decision: 'approved' | 'rejected', remarks?: string) =>
     http.post<Expense>(`/expenses/${id}/decision`, { decision, remarks: remarks || null }),
-  pay: (id: string, payment_mode: PaymentMode, payment_reference?: string) =>
-    http.post<Expense>(`/expenses/${id}/pay`, { payment_mode, payment_reference: payment_reference || null }),
+  /** paid_on: the day the money left (ledger date); today when left out. */
+  pay: (id: string, payment_mode: PaymentMode, payment_reference?: string, paid_on?: string | null) =>
+    http.post<Expense>(`/expenses/${id}/pay`, { payment_mode, payment_reference: payment_reference || null, ...(paid_on ? { paid_on } : {}) }),
   /** Only the fields sent change; see migration 016 for what that does to the status. */
   update: (id: string, body: Partial<ExpenseInput>) => http.patch<Expense>(`/expenses/${id}`, body),
   reopen: (id: string, reason?: string) => http.post<Expense>(`/expenses/${id}/reopen`, { reason: reason || null }),

@@ -15,7 +15,7 @@ interface Point {
  * 30-day cash flow: money in (credits) vs money out (debits), one shared axis.
  * Legend + hover crosshair tooltip; a table view for screen readers / exact values.
  */
-export function CollectionChart({ data }: { data: Point[] }) {
+export function CollectionChart({ data, weekly }: { data: Point[]; weekly?: boolean }) {
   const c = useChartColors()
   const [table, setTable] = useState(false)
   const totalIn = data.reduce((s, d) => s + d.credits, 0)
@@ -43,7 +43,7 @@ export function CollectionChart({ data }: { data: Point[] }) {
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">Date</th>
+                <th className="px-3 py-2 text-left font-medium">{weekly ? 'Week of' : 'Date'}</th>
                 <th className="px-3 py-2 text-right font-medium">Money in</th>
                 <th className="px-3 py-2 text-right font-medium">Money out</th>
               </tr>
@@ -68,7 +68,7 @@ export function CollectionChart({ data }: { data: Point[] }) {
           <p className="text-xs text-muted-foreground">Verified Chandha, paid auctions and paid expenses appear here.</p>
         </div>
       ) : (
-        <div className="h-64 w-full" role="img" aria-label={`Cash flow over 30 days: ${formatINR(totalIn * 100)} in, ${formatINR(totalOut * 100)} out`}>
+        <div className="h-64 w-full" role="img" aria-label={`Cash flow: ${formatINR(totalIn * 100)} in, ${formatINR(totalOut * 100)} out`}>
           <ResponsiveContainer>
             <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
@@ -103,7 +103,7 @@ export function CollectionChart({ data }: { data: Point[] }) {
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
                     <div className="rounded-xl border bg-popover px-3 py-2 text-xs shadow-lift">
-                      <p className="mb-1 font-semibold">{formatDate(label as string)}</p>
+                      <p className="mb-1 font-semibold">{weekly ? `Week of ${formatDate(label as string)}` : formatDate(label as string)}</p>
                       {payload.map((p) => (
                         <p key={p.dataKey as string} className="flex items-center gap-2">
                           <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />

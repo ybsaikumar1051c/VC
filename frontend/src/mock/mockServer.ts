@@ -456,15 +456,17 @@ const ops = {
       rejection_reason: decision === 'rejected' ? remarks : null,
     })
   },
-  payExpense(id: string, mode: string, ref: string | null, at?: string, by?: string) {
+  payExpense(id: string, mode: string, ref: string | null, at?: string, by?: string, paidOn?: string | null) {
     if (at) clock = at
     if (by) actor = by
     const e = db.expenses.find((x) => x.id === id) ?? fail(404, 'not_found', 'Expense not found')
     requirePerm(e.festival_id, 'expenses.pay')
     if (e.status !== 'approved') fail(400, 'bad_request', `Only approved expenses can be paid (current: ${e.status})`)
     if (!MODES.includes(mode)) fail(422, 'validation_error', 'Invalid payment mode')
-    patch('expenses', 'expenses', e, { status: 'paid', payment_mode: mode, payment_reference: ref, paid_by: actor, paid_at: now() })
-    postLedger(e.festival_id, 'debit', e.amount_paise, 'expense', e.id, `EXP:${e.id}`, `${e.title}${e.vendor ? ' - ' + e.vendor : ''}`, mode)
+    if (paidOn && paidOn > today()) fail(422, 'validation_error', 'The paid-on date cannot be in the future')
+    patch('expenses', 'expenses', e, { status: 'paid', payment_mode: mode, payment_reference: ref, paid_by: actor, paid_at: paidOn && paidOn !== today() ? `${paidOn}T06:30:00.000Z` : now() })
+    const tx = postLedger(e.festival_id, 'debit', e.amount_paise, 'expense', e.id, `EXP:${e.id}`, `${e.title}${e.vendor ? ' - ' + e.vendor : ''}`, mode)
+    if (paidOn) tx.transaction_date = paidOn
   },
   reverse(txId: string, reason: string) {
     const t = db.transactions.find((x) => x.id === txId) ?? fail(404, 'not_found', 'Transaction not found')
@@ -786,11 +788,18 @@ route('GET', '/dashboard', ({ fid }) => {
   const cols = db.collections.filter((c) => c.festival_id === fid)
   const exps = db.expenses.filter((e) => e.festival_id === fid)
   const fest = db.festivals.find((f) => f.id === fid)
-  const until = fest && fest.end_date < today() ? fest.end_date : today()
-  const since = new Date(new Date(`${until}T00:00:00Z`).getTime() - 29 * 86400000).toISOString().slice(0, 10)
+  // Same window as dashboard_summary (028): the festival's start to today / its last day, stretched to cover every entry.
+  const isOpening = (t: (typeof db.transactions)[number]) =>
+    t.source_type === 'opening' || (t.source_type === 'reversal' && db.transactions.find((o) => o.id === t.reversal_of)?.source_type === 'opening')
+  const txs = db.transactions.filter((t) => t.festival_id === fid && !isOpening(t))
+  const baseUntil = fest && fest.end_date < today() ? fest.end_date : today()
+  const dates = txs.map((t) => t.transaction_date).sort()
+  const until = dates.length && dates[dates.length - 1] > baseUntil ? dates[dates.length - 1] : baseUntil
+  const start = fest?.start_date ?? baseUntil
+  const since = dates.length && dates[0] < start ? dates[0] : start
   const daily = new Map<string, { date: string; credits_paise: number; debits_paise: number }>()
-  for (const t of db.transactions) {
-    if (t.festival_id !== fid || t.transaction_date < since || t.transaction_date > until) continue
+  for (const t of txs) {
+    if (t.transaction_date < since || t.transaction_date > until) continue
     const d = daily.get(t.transaction_date) ?? { date: t.transaction_date, credits_paise: 0, debits_paise: 0 }
     if (t.direction === 'credit') d.credits_paise += t.amount_paise
     else d.debits_paise += t.amount_paise
@@ -808,6 +817,8 @@ route('GET', '/dashboard', ({ fid }) => {
       donor_count: db.donors.filter((d) => d.festival_id === fid).length,
       open_auctions: db.auctions.filter((a) => a.festival_id === fid && a.status === 'open').length,
     },
+    daily_from: since,
+    daily_until: until,
     daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
     expense_by_category: db.categories
       .filter((c) => c.festival_id === fid)
@@ -1093,7 +1104,7 @@ route('POST', '/expenses/:id/decision', ({ fid, params, body }) => {
 }, { perm: 'expenses.approve' })
 route('POST', '/expenses/:id/pay', ({ fid, params, body }) => {
   need(MODES.includes(body.payment_mode), 'Invalid payment mode')
-  ops.payExpense(findExpense(params[0], fid).id, body.payment_mode, body.payment_reference || null)
+  ops.payExpense(findExpense(params[0], fid).id, body.payment_mode, body.payment_reference || null, undefined, undefined, body.paid_on || null)
   return expenseView(findExpense(params[0], fid), true)
 }, { perm: 'expenses.pay' })
 // Mirrors update_expense / reopen_expense / reverse_expense_payment (016)
