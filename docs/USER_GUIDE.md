@@ -180,7 +180,8 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 1. Open https://www.pwabuilder.com, paste `https://chanda-book-one.vercel.app` and start.
 2. Choose **Package for stores → Android → Generate package**, and download the zip. It has the `.apk` to share (WhatsApp, Files) and the `.aab` for Google Play.
 3. Keep the signing key file from the zip safe: the same key is needed for every future version of the app.
-4. The zip also has `assetlinks.json`. Add it to the website at `/.well-known/assetlinks.json` so the app opens without a browser bar.
+4. The zip also has `assetlinks.json`. Add it to the website at `/.well-known/assetlinks.json` so the app opens without a browser bar. (Done for package `com.chandabook.app`. A new signing key or package ID needs a new `assetlinks.json`.)
+5. For updates, generate again with the **same signing key** and a higher version and version code (e.g. `1.0.0.1`, code `2`). Website changes reach the app without a new APK.
 
 ## Notifications
 

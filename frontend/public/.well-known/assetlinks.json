@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.chandabook.app",
+        "sha256_cert_fingerprints": ["CB:1A:C6:19:BD:A9:3E:AA:24:15:E1:C5:43:17:D9:F9:6C:E1:CA:FB:21:31:BF:9A:7A:21:EF:E0:34:C2:D4:61"]
+      }
+    }]
