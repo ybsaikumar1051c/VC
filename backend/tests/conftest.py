@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient
 
 os.environ.setdefault("SUPABASE_URL", "https://test.supabase.co")
 os.environ.setdefault("SUPABASE_ANON_KEY", "anon")
+# A placeholder secret key so invite/email routes run (calls go to the fake client, never Supabase).
+os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "service")
 # Tests never use real storage keys from backend/.env (loaded with setdefault, so this wins).
 os.environ["CLOUDINARY_URL"] = ""
 
