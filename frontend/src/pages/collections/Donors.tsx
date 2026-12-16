@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { FileSpreadsheet, History, MapPin, Plus, UsersRound } from 'lucide-react'
+import { Download, FileSpreadsheet, History, MapPin, Plus, UsersRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
@@ -18,7 +18,9 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Avatar, Field, Tabs } from '@/components/ui/misc'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
-import { useDebounced, usePagination } from '@/hooks/usePagination'
+import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
+import { ExportDialog, type ExportScope } from '@/components/common/ExportDialog'
+import { DONOR_EXPORT_COLUMNS } from '@/lib/exportColumns'
 import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage } from '@/services/api'
 import { donorService, type DonorGiven, type DonorSort } from '@/services/donorService'
@@ -69,6 +71,17 @@ export default function Donors() {
     [q, given, sort, page, pageSize],
   )
 
+  const [exporting, setExporting] = useState(false)
+  const listAll = (g: DonorGiven | '', search: string) =>
+    fetchAllPages((p, size) => donorService.list({ search, given: g || undefined, sort, page: p, page_size: size }))
+  const filterLabel = [GIVEN_TABS.find((t) => t.value === given)?.label, q ? `"${q}"` : null].filter(Boolean).join(', ')
+  const exportScopes: ExportScope<Donor>[] = [
+    ...(given || q ? [{ value: 'filtered', label: `As shown now (${data?.total ?? 0})`, hint: filterLabel, rows: () => listAll(given, q) }] : []),
+    { value: 'all', label: 'All donors', hint: 'Everyone on the donor list', rows: () => listAll('', '') },
+    { value: 'not-given', label: 'Not given yet', hint: 'To visit, with room to write the amount', rows: () => listAll('no', '') },
+    { value: 'given', label: 'Given this year', rows: () => listAll('yes', '') },
+  ]
+
   return (
     <Page>
       <PageHeader
@@ -76,6 +89,9 @@ export default function Donors() {
         description="Everyone on this festival's donor list. Open a donor to see every year: Chandha, laddu wins and sponsorships."
         actions={
           <>
+            <Button variant="outline" onClick={() => setExporting(true)}>
+              <Download /> Export
+            </Button>
             {can('settings.manage') && (
               <Button asChild variant="outline">
                 <Link to="/import">
@@ -169,6 +185,16 @@ export default function Donors() {
       )}
 
       <DonorFormDialog donor={editing} onClose={() => setEditing(null)} />
+      <ExportDialog
+        open={exporting}
+        onOpenChange={setExporting}
+        storageKey="donors"
+        title="Donors"
+        fileName="donors"
+        filterLabel={filterLabel}
+        columns={DONOR_EXPORT_COLUMNS}
+        scopes={exportScopes}
+      />
     </Page>
   )
 }

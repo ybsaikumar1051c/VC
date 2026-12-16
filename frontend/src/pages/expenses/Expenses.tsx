@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, Plus, ReceiptIndianRupee, Tags } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { BulkBar } from '@/components/common/BulkBar'
 import { DataTable, type Column } from '@/components/common/DataTable'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
@@ -18,8 +17,8 @@ import { Tabs } from '@/components/ui/misc'
 import { useFetch } from '@/hooks/useFetch'
 import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
-import { downloadCSV, rupees } from '@/lib/csv'
-import { errorMessage } from '@/services/api'
+import { ExportDialog, type ExportScope } from '@/components/common/ExportDialog'
+import { EXPENSE_EXPORT_COLUMNS } from '@/lib/exportColumns'
 import { expenseService } from '@/services/expenseService'
 import type { Expense, ExpenseStatus } from '@/types/expense'
 import { formatINR } from '@/utils/currency'
@@ -34,6 +33,8 @@ export function CategoryChip({ name, color }: { name?: string; color?: string })
     </span>
   )
 }
+
+const EXPENSE_STATUS_NAMES: Record<ExpenseStatus, string> = { pending: 'Pending approval', approved: 'Approved', paid: 'Paid', rejected: 'Rejected', reversed: 'Reversed' }
 
 export default function Expenses() {
   const [params, setParams] = useSearchParams()
@@ -58,18 +59,17 @@ export default function Expenses() {
     setSelected(new Map(all.map((e) => [e.id, e])))
   }
 
-  async function exportCsv() {
-    try {
-      const all = { items: await fetchAllPages((p, size) => expenseService.list({ status, category_id: category, search: q, page: p, page_size: size })) }
-      downloadCSV(
-        `expenses-${status || 'all'}.csv`,
-        ['Date', 'Reference', 'Title', 'Vendor', 'Category', 'Amount (Rs)', 'Status', 'Submitted by', 'Approved by', 'Payment mode'],
-        all.items.map((e) => [e.expense_date, e.reference, e.title, e.vendor, e.category?.name, rupees(e.amount_paise), e.status, e.submitter?.full_name, e.approver?.full_name, e.payment_mode]),
-      )
-    } catch (e) {
-      toast.error(errorMessage(e))
-    }
-  }
+  const [exporting, setExporting] = useState(false)
+  const listAll = (st: ExpenseStatus | '', cat: string, search: string) =>
+    fetchAllPages((p, size) => expenseService.list({ status: st, category_id: cat, search, page: p, page_size: size }))
+  const categoryName = (categories.data ?? []).find((c) => c.id === category)?.name
+  const filterLabel = [status ? EXPENSE_STATUS_NAMES[status] : null, categoryName, q ? `"${q}"` : null].filter(Boolean).join(', ')
+  const exportScopes: ExportScope<Expense>[] = [
+    ...(selected.size ? [{ value: 'selected', label: `Selected (${selected.size})`, hint: 'The rows you ticked', rows: async () => [...selected.values()] }] : []),
+    ...(status || category || q ? [{ value: 'filtered', label: `As shown now (${data?.total ?? 0})`, hint: filterLabel, rows: () => listAll(status, category, q) }] : []),
+    { value: 'all', label: 'All expenses', hint: 'Every bill this year, all statuses', rows: () => listAll('', '', '') },
+    { value: 'paid', label: 'Paid only', hint: 'Money that has gone out', rows: () => listAll('paid', '', '') },
+  ]
 
   const columns: Column<Expense>[] = [
     {
@@ -102,7 +102,7 @@ export default function Expenses() {
                 <Tags /> Categories
               </Link>
             </Button>
-            <Button variant="outline" onClick={exportCsv}>
+            <Button variant="outline" onClick={() => setExporting(true)}>
               <Download /> Export
             </Button>
             {can('expenses.create') && (
@@ -188,6 +188,16 @@ export default function Expenses() {
         )}
         {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
+      <ExportDialog
+        open={exporting}
+        onOpenChange={setExporting}
+        storageKey="expenses"
+        title="Expenses"
+        fileName="expenses"
+        filterLabel={filterLabel}
+        columns={EXPENSE_EXPORT_COLUMNS}
+        scopes={exportScopes}
+      />
     </Page>
   )
 }

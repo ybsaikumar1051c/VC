@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, HandCoins, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { ChandhaAmount, ChandhaBulkActions, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
 import { BulkBar } from '@/components/common/BulkBar'
 import { DataTable, type Column } from '@/components/common/DataTable'
@@ -20,8 +19,8 @@ import { chandhaTemplate, chandhaVars } from '@/lib/messageVars'
 import { useFetch } from '@/hooks/useFetch'
 import { fetchAllPages, useDebounced, usePagination } from '@/hooks/usePagination'
 import { usePermissions } from '@/hooks/usePermissions'
-import { downloadCSV, rupees } from '@/lib/csv'
-import { errorMessage } from '@/services/api'
+import { ExportDialog, type ExportScope } from '@/components/common/ExportDialog'
+import { CHANDHA_EXPORT_COLUMNS } from '@/lib/exportColumns'
 import { collectionService } from '@/services/collectionService'
 import type { Collection } from '@/types/collection'
 import type { PaymentMode } from '@/types/user'
@@ -36,7 +35,6 @@ const STATUS_TABS: { value: StatusTab; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
-const STATUS_LABEL = { received: 'Collected', pending: 'Pending', cancelled: 'Cancelled' } as const
 
 export default function Chandha() {
   const [params, setParams] = useSearchParams()
@@ -62,18 +60,16 @@ export default function Chandha() {
     setSelected(new Map(all.map((c) => [c.id, c])))
   }
 
-  async function exportCsv() {
-    try {
-      const all = { items: await fetchAllPages((p, size) => collectionService.list({ status, payment_mode: mode, search: q, page: p, page_size: size })) }
-      downloadCSV(
-        `chandha-${status || 'all'}.csv`,
-        ['Date', 'Reference', 'Donor', 'Area', 'Amount (Rs)', 'Mode', 'Status', 'Collected by'],
-        all.items.map((c) => [c.collected_on, c.reference, c.donor?.full_name, c.donor?.area, rupees(c.amount_paise), PAYMENT_MODE_LABELS[c.payment_mode], STATUS_LABEL[chandhaState(c.status)], c.collector?.full_name]),
-      )
-    } catch (e) {
-      toast.error(errorMessage(e))
-    }
-  }
+  const [exporting, setExporting] = useState(false)
+  const listAll = (st: StatusTab, m: PaymentMode | '', search: string) =>
+    fetchAllPages((p, size) => collectionService.list({ status: st, payment_mode: m, search, page: p, page_size: size }))
+  const filterLabel = [STATUS_TABS.find((t) => t.value === status)?.label, mode ? PAYMENT_MODE_LABELS[mode] : null, q ? `"${q}"` : null].filter(Boolean).join(', ')
+  const exportScopes: ExportScope<Collection>[] = [
+    ...(selected.size ? [{ value: 'selected', label: `Selected (${selected.size})`, hint: 'The rows you ticked', rows: async () => [...selected.values()] }] : []),
+    ...(status || mode || q ? [{ value: 'filtered', label: `As shown now (${data?.total ?? 0})`, hint: filterLabel, rows: () => listAll(status, mode, q) }] : []),
+    { value: 'all', label: 'All Chandha', hint: 'Every record this year, all statuses', rows: () => listAll('', '', '') },
+    { value: 'pending', label: 'Pending only', hint: 'Still to collect', rows: () => listAll('pending', '', '') },
+  ]
 
   const pageTotal = useMemo(() => data?.items.reduce((s, c) => s + c.amount_paise, 0) ?? 0, [data])
 
@@ -123,7 +119,7 @@ export default function Chandha() {
         description="Change a status or click an amount to correct it. Collected Chandha is added to the balance with a receipt."
         actions={
           <>
-            <Button variant="outline" onClick={exportCsv}>
+            <Button variant="outline" onClick={() => setExporting(true)}>
               <Download /> Export
             </Button>
             {can('collections.create') && (
@@ -218,6 +214,16 @@ export default function Chandha() {
         {data && <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} onPageSizeChange={setPageSize} />}
       </Card>
 
+      <ExportDialog
+        open={exporting}
+        onOpenChange={setExporting}
+        storageKey="chandha"
+        title="Chandha collections"
+        fileName="chandha"
+        filterLabel={filterLabel}
+        columns={CHANDHA_EXPORT_COLUMNS}
+        scopes={exportScopes}
+      />
     </Page>
   )
 }

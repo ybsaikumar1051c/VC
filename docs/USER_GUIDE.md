@@ -153,3 +153,9 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 - Use **Change status…** in the bar that appears. Chandha: Collected / Pending / Cancelled. Expenses: Approve, Mark paid, Back to approval, Reject, Reverse payment. The number next to each option is how many of the selected rows it applies to; the others are left as they are.
 - Each record goes through the same rules and ledger entries as changing it on its own. If some cannot be changed (for example a bill you submitted yourself needs someone else to approve it), the message says how many and why.
 
+## Exporting to Excel (Chandha, Expenses, Donors)
+
+- Click **Export** on the Chandha, Expenses or Donors page. Choose which records (all, what the page shows now, ticked rows, or a quick choice such as *Pending only* or *Not given yet*), and tick the columns you want. A column is kept even when it is empty.
+- **Extra empty columns** add headed blank columns, such as *Amount received* or *Signature*, to fill in by hand after printing. *Taller rows for writing* leaves room in each row.
+- The sheet has a title, a coloured header that repeats on every printed page, borders on every cell, ₹ amounts and a total line. It prints across one page width. Your column choices are remembered for next time.
+
