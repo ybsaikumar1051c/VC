@@ -126,6 +126,10 @@ class FestivalPrevious(BaseModel):
         return self
 
 
+class OpeningBalanceUpdate(BaseModel):
+    amount_paise: int = Field(ge=0, le=100_000_000_000)
+
+
 class FestivalLink(BaseModel):
     previous_festival_id: str
 

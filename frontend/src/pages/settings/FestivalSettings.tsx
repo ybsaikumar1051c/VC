@@ -211,6 +211,17 @@ export default function FestivalSettings() {
             </CardContent>
           </Card>
 
+          {thisYear && (
+            <OpeningBalanceCard
+              current={thisYear.opening_paise}
+              canManage={canManage}
+              onSaved={() => {
+                reloadYears()
+                notifyDataChanged()
+              }}
+            />
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -416,6 +427,49 @@ export default function FestivalSettings() {
         }}
       />
     </Page>
+  )
+}
+
+function OpeningBalanceCard({ current, canManage, onSaved }: { current: number; canManage: boolean; onSaved: () => void }) {
+  const [value, setValue] = useState<number | null>(current)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setValue(current), [current])
+  const next = value ?? 0
+  async function save() {
+    setBusy(true)
+    try {
+      await memberService.setOpeningBalance(next)
+      toast.success(next ? `Opening balance set to ${formatINR(next)}` : 'Opening balance removed')
+      onSaved()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Wallet className="h-5 w-5 text-primary" /> Opening balance
+        </CardTitle>
+        <CardDescription>Money the committee already had when this year started. Changes are recorded in the ledger as corrections, so the history stays complete.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {canManage ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field label="Amount" htmlFor="o-amount" className="flex-1" hint="Enter 0 to remove it">
+              <AmountInput id="o-amount" value={value} onChange={setValue} />
+            </Field>
+            <Button onClick={save} loading={busy} disabled={next === current} className="sm:mb-5">
+              <Save /> Save
+            </Button>
+          </div>
+        ) : (
+          <p className="text-2xl font-semibold tabular">{formatINR(current)}</p>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

@@ -95,3 +95,15 @@ def test_committee_name_saved_on_create_next_and_edit(client, fake_db):
     assert res.status_code == 200 and res.json()["committee_name"] == "Yuvajana Sangham"
     res = client.patch("/api/v1/settings/festival", headers=headers(), json={"committee_name": "  "})
     assert res.json()["committee_name"] is None
+
+
+def test_opening_balance_can_be_edited_by_settings_managers(client, fake_db):
+    fake_db.rpc_results["set_opening_balance"] = 750000
+    res = client.post("/api/v1/settings/festival/opening-balance", headers=headers(), json={"amount_paise": 750000})
+    assert res.status_code == 200, res.text
+    assert res.json() == {"opening_paise": 750000}
+    assert fake_db.rpc_calls[-1] == ("set_opening_balance", {"p_festival": FESTIVAL_ID, "p_amount_paise": 750000})
+    assert client.post("/api/v1/settings/festival/opening-balance", headers=headers(), json={"amount_paise": -1}).status_code == 422
+    calls = len(fake_db.rpc_calls)
+    res = client.post("/api/v1/settings/festival/opening-balance", headers=headers("treasurer-token"), json={"amount_paise": 1})
+    assert res.status_code == 403 and len(fake_db.rpc_calls) == calls

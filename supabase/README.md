@@ -27,6 +27,7 @@ Run the migrations **in order**. Each one is plain SQL and safe to read top to b
 | `022_opening_balance_toggle.sql` | Carry-forward is a switch: `remove_opening_balance` reverses the opening entry, `carry_forward_balance` can post it again |
 | `023_auction_carry_forward.sql` | Laddu winner pays next year with interest (repeatable): `carry_forward_auction`, `undo_carry_forward`, next-year copy on start/link |
 | `024_edit_auction.sql` | Auction status and winning amount editable: `update_auction` (ledger reversals, receipt reissued) |
+| `027_edit_opening_balance.sql` | `set_opening_balance`: change the opening balance in Settings (reversal + new entry) |
 | `026_committee_name.sql` | `festivals.committee_name`, carried into next year by a trigger |
 | `025_delete_attachments.sql` | Attached bills/photos can be deleted by their uploader or an admin (`files_delete` policy) |
 | `018_import_known_donor.sql` | Import: a donor found by phone gets the Chandha under the name already saved (receipt too); preview shows `matched_by` / `saved_as` |

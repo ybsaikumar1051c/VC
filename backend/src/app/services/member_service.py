@@ -202,6 +202,12 @@ async def carry_forward_balance(db: SupabaseClient, ctx: FestivalContext) -> dic
     return {"carried_paise": amount}
 
 
+async def set_opening_balance(db: SupabaseClient, ctx: FestivalContext, amount_paise: int) -> dict[str, Any]:
+    """Set the opening balance to an exact amount (ledger stays append-only)."""
+    amount = await db.rpc("set_opening_balance", ctx.token, {"p_festival": ctx.festival_id, "p_amount_paise": amount_paise})
+    return {"opening_paise": amount}
+
+
 async def remove_opening_balance(db: SupabaseClient, ctx: FestivalContext) -> dict[str, Any]:
     """Reverse the opening balance entry (the ledger keeps both entries)."""
     amount = await db.rpc("remove_opening_balance", ctx.token, {"p_festival": ctx.festival_id})

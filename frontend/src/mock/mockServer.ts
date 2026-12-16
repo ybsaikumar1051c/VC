@@ -1362,6 +1362,18 @@ route('POST', '/settings/festival/carry-forward', ({ fid }) => {
 function liveOpening(fid: string) {
   return db.transactions.find((t) => t.festival_id === fid && t.source_type === 'opening' && !db.transactions.some((r) => r.reversal_of === t.id))
 }
+route('POST', '/settings/festival/opening-balance', ({ fid, body }) => {
+  const amount = body.amount_paise
+  need(Number.isInteger(amount) && amount >= 0 && amount <= 100_000_000_000, 'Opening balance must be between ₹0 and ₹100 crore.')
+  const t = liveOpening(fid)
+  if ((t?.amount_paise ?? 0) === amount) return { opening_paise: amount }
+  if (t) postLedger(fid, 'debit', t.amount_paise, 'reversal', fid, `REV:${t.id}`, 'Reversal: opening balance changed in Settings', null, t.id)
+  if (amount > 0) {
+    const n = db.transactions.filter((x) => x.festival_id === fid && x.source_type === 'opening').length
+    postLedger(fid, 'credit', amount, 'opening', fid, `OPEN:${fid}${n ? ':' + (n + 1) : ''}`, 'Opening balance', null)
+  }
+  return { opening_paise: amount }
+}, { perm: 'settings.manage' })
 route('POST', '/settings/festival/carry-forward/remove', ({ fid }) => {
   const t = liveOpening(fid)
   if (!t) fail(400, 'bad_request', 'This festival has no opening balance to remove.')

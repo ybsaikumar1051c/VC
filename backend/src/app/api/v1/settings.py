@@ -5,7 +5,7 @@ from app.core.permissions import Permission
 from app.core.security import CurrentUser, get_current_user
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalPrevious, FestivalUpdate
+from app.schemas.auth import FestivalCreate, FestivalLink, FestivalNext, FestivalPrevious, FestivalUpdate, OpeningBalanceUpdate
 from app.services import audit_service, member_service
 
 router = APIRouter(tags=["settings"])
@@ -46,6 +46,16 @@ async def add_previous_festival(
 async def carry_forward_balance(ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)), db: SupabaseClient = Depends(get_db)):
     """Bring last year's closing balance into this festival as its opening balance."""
     return await member_service.carry_forward_balance(db, ctx)
+
+
+@router.post("/settings/festival/opening-balance")
+async def set_opening_balance(
+    payload: OpeningBalanceUpdate,
+    ctx: FestivalContext = Depends(require(Permission.SETTINGS_MANAGE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Change this festival's opening balance (old entry reversed, new one posted; 0 removes it)."""
+    return await member_service.set_opening_balance(db, ctx, payload.amount_paise)
 
 
 @router.post("/settings/festival/carry-forward/remove")
