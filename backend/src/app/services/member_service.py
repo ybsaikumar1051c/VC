@@ -121,8 +121,21 @@ async def list_festivals(db: SupabaseClient, token: str) -> list[dict[str, Any]]
     return rows
 
 
+async def _set_committee(db: SupabaseClient, token: str, festival: Any, payload: Any) -> Any:
+    """Save the committee name on a festival just created by an RPC.
+
+    Only when the form sent the field: otherwise the database copies it from
+    the previous year (trigger festivals_carry_committee_name).
+    """
+    if "committee_name" not in payload.model_fields_set or not isinstance(festival, dict) or not festival.get("id"):
+        return festival
+    name = (payload.committee_name or "").strip() or None
+    rows = await db.update("festivals", token, {"id": f"eq.{festival['id']}"}, {"committee_name": name})
+    return rows[0] if rows else {**festival, "committee_name": name}
+
+
 async def create_festival(db: SupabaseClient, user: CurrentUser, payload: FestivalCreate) -> dict[str, Any]:
-    return await db.rpc(
+    festival = await db.rpc(
         "create_festival",
         user.token,
         {
@@ -136,11 +149,12 @@ async def create_festival(db: SupabaseClient, user: CurrentUser, payload: Festiv
             "p_make_active": payload.make_active,
         },
     )
+    return await _set_committee(db, user.token, festival, payload)
 
 
 async def start_next_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalNext) -> dict[str, Any]:
     """Create next year's festival from the current one, carrying over what was asked for."""
-    return await db.rpc(
+    festival = await db.rpc(
         "start_next_festival",
         ctx.token,
         {
@@ -160,11 +174,12 @@ async def start_next_festival(db: SupabaseClient, ctx: FestivalContext, payload:
             "p_copy_sponsors": payload.copy_sponsors,
         },
     )
+    return await _set_committee(db, ctx.token, festival, payload)
 
 
 async def add_previous_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalPrevious) -> dict[str, Any]:
     """Add an earlier year before the current festival, e.g. to type in old records."""
-    return await db.rpc(
+    festival = await db.rpc(
         "add_previous_festival",
         ctx.token,
         {
@@ -178,6 +193,7 @@ async def add_previous_festival(db: SupabaseClient, ctx: FestivalContext, payloa
             "p_copy_donors": payload.copy_donors,
         },
     )
+    return await _set_committee(db, ctx.token, festival, payload)
 
 
 async def carry_forward_balance(db: SupabaseClient, ctx: FestivalContext) -> dict[str, Any]:
@@ -204,6 +220,8 @@ async def unlink_previous_festival(db: SupabaseClient, ctx: FestivalContext) -> 
 
 async def update_festival(db: SupabaseClient, ctx: FestivalContext, payload: FestivalUpdate) -> dict[str, Any]:
     data = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in payload.model_dump(exclude_unset=True).items()}
+    if "committee_name" in data:
+        data["committee_name"] = (data["committee_name"] or "").strip() or None
     rows = await db.update("festivals", ctx.token, {"id": f"eq.{ctx.festival_id}"}, data)
     if not rows:
         raise NotFoundError("Festival not found")

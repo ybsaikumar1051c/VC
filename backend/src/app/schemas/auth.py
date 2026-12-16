@@ -66,6 +66,7 @@ class RolePermissionsUpdate(BaseModel):
 
 class FestivalCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
+    committee_name: str | None = Field(default=None, max_length=120)
     year: int = Field(ge=2000, le=2100)
     location: str | None = Field(default=None, max_length=200)
     festival_date: date | None = None
@@ -85,6 +86,7 @@ class FestivalNext(BaseModel):
     """Start next year's festival from an existing one (the current festival)."""
 
     name: str = Field(min_length=2, max_length=120)
+    committee_name: str | None = Field(default=None, max_length=120)
     year: int = Field(ge=2000, le=2100)
     location: str | None = Field(default=None, max_length=200)
     festival_date: date | None = None
@@ -109,6 +111,7 @@ class FestivalPrevious(BaseModel):
     """Add an earlier year before the current festival (to enter old records)."""
 
     name: str = Field(min_length=2, max_length=120)
+    committee_name: str | None = Field(default=None, max_length=120)
     year: int = Field(ge=2000, le=2100)
     location: str | None = Field(default=None, max_length=200)
     festival_date: date | None = None
@@ -132,6 +135,7 @@ MESSAGE_KEYS = {"thank_you", "pending", "festival", "auction", "auction_won", "e
 
 class FestivalUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
+    committee_name: str | None = Field(default=None, max_length=120)
     location: str | None = Field(default=None, max_length=200)
     festival_date: date | None = None
     start_date: date | None = None

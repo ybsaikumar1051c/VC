@@ -29,6 +29,8 @@ export interface Festival {
   name: string
   year: number
   location: string | null
+  /** Committee running the festival (026); carried into next year. */
+  committee_name?: string | null
   festival_date: string | null
   start_date: string
   end_date: string

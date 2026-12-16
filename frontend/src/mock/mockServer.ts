@@ -221,7 +221,7 @@ const ops = {
       fail(403, 'permission_denied', 'Only admins can create festivals')
     if (input.make_active !== false) db.festivals.forEach((f) => (f.is_active = false))
     const f = insert('festivals', 'festivals', {
-      id: uid(), name: input.name, year: input.year, location: input.location ?? null, festival_date: input.festival_date ?? null,
+      id: uid(), name: input.name, year: input.year, location: input.location ?? null, committee_name: (input.committee_name ?? '').trim() || null, festival_date: input.festival_date ?? null,
       start_date: input.start_date, end_date: input.end_date, currency: 'INR', is_active: input.make_active !== false,
       series_id: null as string | null, previous_festival_id: null as string | null, created_by: actor, created_at: now(), updated_at: now(),
     })
@@ -244,6 +244,7 @@ const ops = {
     const f = db.festivals.find((x) => x.id === id)!
     f.series_id = src.series_id ?? src.id
     f.previous_festival_id = from
+    if (input.committee_name === undefined) f.committee_name = src.committee_name ?? null
     if (input.carry_balance !== false && closing > 0)
       postLedger(id, 'credit', closing, 'opening', id, `OPEN:${id}`, `Closing balance carried forward from ${src.name}`, null)
     if (input.copy_members !== false)

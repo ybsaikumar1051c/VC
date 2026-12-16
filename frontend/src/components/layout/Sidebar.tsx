@@ -57,6 +57,7 @@ export function Sidebar() {
       {festival && (
         <div className="m-3 overflow-hidden rounded-2xl border bg-gradient-to-br from-accent to-secondary p-4">
           <p className="text-xs font-semibold text-accent-foreground/80">{festival.name}</p>
+          {festival.committee_name && <p className="truncate text-[11px] text-accent-foreground/70" data-no-translate>{festival.committee_name}</p>}
           {days !== null && days >= 0 ? (
             <p className="mt-1 text-sm font-semibold">
               {days === 0 ? 'Festival day is today! 🪔' : `${days} day${days === 1 ? '' : 's'} to go`}

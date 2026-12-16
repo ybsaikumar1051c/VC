@@ -89,6 +89,7 @@ export function buildSeed(db: MockDB, ops: Ops) {
     { name: `Vinayaka Chavithi ${year - 2}`, year: year - 2, start_date: y2(-28).slice(0, 10), end_date: y2(20).slice(0, 10), festival_date: y2(6).slice(0, 10), location: LOCATION, opening_balance_paise: 800_000 },
     y2(-28, 9),
   )
+  db.festivals.find((f) => f.id === old)!.committee_name = 'Sri Vinayaka Yuvajana Sangham'
   for (const u of DEMO_USERS.slice(1)) db.members.push({ id: `m-old-${u.id}`, festival_id: old, user_id: u.id, role_code: u.role_code, is_active: true, created_at: y2(-27) })
   const oldAmounts = [501, 1001, 1116, 1500, 2001, 2500, 750]
   names.slice(0, 28).forEach((n, i) => {

@@ -12,6 +12,7 @@ class Festival(BaseModel):
     name: str
     year: int
     location: str | None = None
+    committee_name: str | None = None
     festival_date: date | None = None
     start_date: date
     end_date: date

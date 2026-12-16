@@ -66,3 +66,32 @@ def test_donor_filters_given_and_not_given(client, fake_db):
     given = client.get("/api/v1/donors?given=yes&sort=last_year", headers=headers()).json()
     assert [d["full_name"] for d in given["items"]] == ["Gave"]
     assert client.get("/api/v1/donors?given=maybe", headers=headers()).status_code == 422
+
+
+def test_committee_name_saved_on_create_next_and_edit(client, fake_db):
+    fake_db.tables["festivals"].append({"id": "first-festival", "name": "Vinayaka Chavithi 2026"})
+    fake_db.rpc_results["create_festival"] = {"id": "first-festival", "name": "Vinayaka Chavithi 2026"}
+    res = client.post(
+        "/api/v1/settings/festivals",
+        headers=headers(),
+        json={"name": "Vinayaka Chavithi 2026", "year": 2026, "start_date": "2026-07-01", "end_date": "2026-09-30",
+              "festival_date": "2026-09-14", "committee_name": "  Sri Vinayaka Yuvajana Sangham  "},
+    )
+    assert res.status_code == 201, res.text
+    assert res.json()["committee_name"] == "Sri Vinayaka Yuvajana Sangham"
+    assert fake_db.rpc_calls[-1][1]["p_festival_date"] == "2026-09-14"
+
+    # Next year without the field: left to the database (carried from last year)
+    fake_db.tables["festivals"].append({"id": "next-festival", "name": "Vinayaka Chavithi 2027"})
+    fake_db.rpc_results["start_next_festival"] = {"id": "next-festival", "name": "Vinayaka Chavithi 2027"}
+    client.post("/api/v1/settings/festival/next", headers=headers(), json=NEXT_YEAR)
+    assert "committee_name" not in next(f for f in fake_db.tables["festivals"] if f["id"] == "next-festival")
+    # ...or renamed in the form
+    client.post("/api/v1/settings/festival/next", headers=headers(), json={**NEXT_YEAR, "committee_name": "New Sangham"})
+    assert next(f for f in fake_db.tables["festivals"] if f["id"] == "next-festival")["committee_name"] == "New Sangham"
+
+    # Edited later in Settings; blank clears it
+    res = client.patch("/api/v1/settings/festival", headers=headers(), json={"committee_name": "Yuvajana Sangham"})
+    assert res.status_code == 200 and res.json()["committee_name"] == "Yuvajana Sangham"
+    res = client.patch("/api/v1/settings/festival", headers=headers(), json={"committee_name": "  "})
+    assert res.json()["committee_name"] is None

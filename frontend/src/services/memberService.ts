@@ -5,6 +5,7 @@ export interface FestivalInput {
   name: string
   year: number
   location?: string | null
+  committee_name?: string | null
   festival_date?: string | null
   start_date: string
   end_date: string
@@ -16,6 +17,7 @@ export interface NextFestivalInput {
   name: string
   year: number
   location?: string | null
+  committee_name?: string | null
   festival_date?: string | null
   start_date: string
   end_date: string
@@ -32,6 +34,7 @@ export interface PreviousFestivalInput {
   name: string
   year: number
   location?: string | null
+  committee_name?: string | null
   festival_date?: string | null
   start_date: string
   end_date: string

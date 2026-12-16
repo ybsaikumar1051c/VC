@@ -37,6 +37,7 @@ const festivalSchema = z
     name: z.string().trim().min(2, 'Enter a name').max(120),
     year: z.coerce.number().int().min(2000).max(2100),
     location: z.string().trim().max(200).optional(),
+    committee_name: z.string().trim().max(120).optional(),
     festival_date: z.string().optional(),
     start_date: z.string().min(1, 'Required'),
     end_date: z.string().min(1, 'Required'),
@@ -102,6 +103,7 @@ export default function FestivalSettings() {
         name: festival.name,
         year: festival.year,
         location: festival.location ?? '',
+        committee_name: festival.committee_name ?? '',
         festival_date: festival.festival_date ?? '',
         start_date: festival.start_date,
         end_date: festival.end_date,
@@ -111,7 +113,7 @@ export default function FestivalSettings() {
 
   async function save(values: FestivalForm) {
     try {
-      await memberService.updateFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null })
+      await memberService.updateFestival({ ...values, location: values.location || null, committee_name: values.committee_name || null, festival_date: values.festival_date || null })
       await refresh()
       toast.success('Festival details saved')
     } catch (e) {
@@ -172,6 +174,9 @@ export default function FestivalSettings() {
                 <fieldset disabled={!canManage} className="contents">
                   <Field label="Festival name" htmlFor="f-name" error={form.formState.errors.name?.message} className="sm:col-span-2" required>
                     <Input id="f-name" {...form.register('name')} />
+                  </Field>
+                  <Field label="Committee name" htmlFor="f-committee" className="sm:col-span-2" hint="Shown on receipts; carried into next year">
+                    <Input id="f-committee" placeholder="e.g. Sri Vinayaka Yuvajana Sangham" {...form.register('committee_name')} />
                   </Field>
                   <Field label="Year" htmlFor="f-year" error={form.formState.errors.year?.message} required>
                     <Input id="f-year" type="number" {...form.register('year')} />
@@ -419,6 +424,8 @@ const createSchema = z
     name: z.string().trim().min(2, 'Enter a name').max(120),
     year: z.coerce.number().int().min(2000).max(2100),
     location: z.string().trim().max(200).optional(),
+    committee_name: z.string().trim().min(2, 'Enter the committee name').max(120),
+    festival_date: z.string().optional(),
     start_date: z.string().min(1, 'Required'),
     end_date: z.string().min(1, 'Required'),
     opening_balance_paise: z.number().int().min(0).nullable(),
@@ -432,13 +439,13 @@ function CreateFestivalForm({ onDone }: { onDone: () => void }) {
   const year = new Date().getFullYear()
   const form = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
-    defaultValues: { name: `Vinayaka Chavithi ${year}`, year, location: '', start_date: `${year}-07-01`, end_date: `${year}-09-30`, opening_balance_paise: null, make_active: true },
+    defaultValues: { name: `Vinayaka Chavithi ${year}`, year, location: '', committee_name: '', festival_date: '', start_date: `${year}-07-01`, end_date: `${year}-09-30`, opening_balance_paise: null, make_active: true },
   })
   const { errors, isSubmitting } = form.formState
 
   async function submit(values: CreateForm) {
     try {
-      const f = await memberService.createFestival({ ...values, location: values.location || null, opening_balance_paise: values.opening_balance_paise ?? 0 })
+      const f = await memberService.createFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null, opening_balance_paise: values.opening_balance_paise ?? 0 })
       await refresh()
       selectFestival(f.id)
       notifyDataChanged()
@@ -457,6 +464,12 @@ function CreateFestivalForm({ onDone }: { onDone: () => void }) {
       </Field>
       <Field label="Year" htmlFor="c-year" error={errors.year?.message} required>
         <Input id="c-year" type="number" {...form.register('year')} />
+      </Field>
+      <Field label="Committee name" htmlFor="c-committee" error={errors.committee_name?.message} className="sm:col-span-2" hint="Shown on receipts. You can change it later, and it carries into next year." required>
+        <Input id="c-committee" placeholder="e.g. Sri Vinayaka Yuvajana Sangham" {...form.register('committee_name')} />
+      </Field>
+      <Field label="Festival day (Chavithi)" htmlFor="c-date" hint="Leave blank if not fixed yet">
+        <Controller control={form.control} name="festival_date" render={({ field }) => <DatePicker id="c-date" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
       </Field>
       <Field label="Location / mandapam" htmlFor="c-loc">
         <Input id="c-loc" placeholder="e.g. Gandhi Nagar, Hyderabad" {...form.register('location')} />
@@ -493,6 +506,7 @@ const nextSchema = z
     name: z.string().trim().min(2, 'Enter a name').max(120),
     year: z.coerce.number().int().min(2000).max(2100),
     location: z.string().trim().max(200).optional(),
+    committee_name: z.string().trim().max(120).optional(),
     festival_date: z.string().optional(),
     start_date: z.string().min(1, 'Required'),
     end_date: z.string().min(1, 'Required'),
@@ -519,6 +533,7 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
       name: from.name.includes(String(from.year)) ? from.name.replace(String(from.year), String(nextYear)) : `${from.name} ${nextYear}`,
       year: nextYear,
       location: from.location ?? '',
+      committee_name: from.committee_name ?? '',
       festival_date: '',
       start_date: shiftYear(from.start_date),
       end_date: shiftYear(from.end_date),
@@ -540,7 +555,7 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
       return
     }
     try {
-      const f = await memberService.startNextFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null })
+      const f = await memberService.startNextFestival({ ...values, location: values.location || null, committee_name: values.committee_name || null, festival_date: values.festival_date || null })
       await refresh()
       selectFestival(f.id)
       notifyDataChanged()
@@ -577,6 +592,9 @@ function StartNextForm({ from, onDone }: { from: Festival; onDone: () => void })
       </Field>
       <Field label="Period ends" htmlFor="n-end" error={errors.end_date?.message} required>
         <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="n-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
+      </Field>
+      <Field label="Committee name" htmlFor="n-committee" className="sm:col-span-2" hint="Carried from this year; change it if the committee is new">
+        <Input id="n-committee" {...form.register('committee_name')} />
       </Field>
       <Field label="Location / mandapam" htmlFor="n-loc" className="sm:col-span-2">
         <Input id="n-loc" {...form.register('location')} />
@@ -651,6 +669,7 @@ const previousSchema = z
     name: z.string().trim().min(2, 'Enter a name').max(120),
     year: z.coerce.number().int().min(2000).max(2100),
     location: z.string().trim().max(200).optional(),
+    committee_name: z.string().trim().max(120).optional(),
     festival_date: z.string().optional(),
     start_date: z.string().min(1, 'Required'),
     end_date: z.string().min(1, 'Required'),
@@ -668,6 +687,7 @@ function AddPreviousForm({ before, onDone }: { before: Festival; onDone: () => v
       name: before.name.includes(String(before.year)) ? before.name.replace(String(before.year), String(year)) : `${before.name} ${year}`,
       year,
       location: before.location ?? '',
+      committee_name: before.committee_name ?? '',
       festival_date: before.festival_date ? shiftYear(before.festival_date, -1) : '',
       start_date: shiftYear(before.start_date, -1),
       end_date: shiftYear(before.end_date, -1),
@@ -682,7 +702,7 @@ function AddPreviousForm({ before, onDone }: { before: Festival; onDone: () => v
       return
     }
     try {
-      const f = await memberService.addPreviousFestival({ ...values, location: values.location || null, festival_date: values.festival_date || null })
+      const f = await memberService.addPreviousFestival({ ...values, location: values.location || null, committee_name: values.committee_name || null, festival_date: values.festival_date || null })
       await refresh()
       selectFestival(f.id)
       notifyDataChanged()
@@ -709,6 +729,9 @@ function AddPreviousForm({ before, onDone }: { before: Festival; onDone: () => v
       </Field>
       <Field label="Period ends" htmlFor="p-end" error={errors.end_date?.message} required>
         <Controller control={form.control} name="end_date" render={({ field }) => <DatePicker id="p-end" value={field.value} onChange={field.onChange} onBlur={field.onBlur} />} />
+      </Field>
+      <Field label="Committee name" htmlFor="p-committee" className="sm:col-span-2">
+        <Input id="p-committee" {...form.register('committee_name')} />
       </Field>
       <label className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm sm:col-span-2">
         <span>

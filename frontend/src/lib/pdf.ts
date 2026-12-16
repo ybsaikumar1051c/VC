@@ -27,7 +27,7 @@ export interface ReceiptData {
   description?: string
 }
 
-export async function downloadReceipt(r: ReceiptData, festival: { name: string; location?: string | null }) {
+export async function downloadReceipt(r: ReceiptData, festival: { name: string; location?: string | null; committee_name?: string | null }) {
   const { jsPDF } = await load()
   const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'landscape' })
   const W = doc.internal.pageSize.getWidth()
@@ -48,7 +48,7 @@ export async function downloadReceipt(r: ReceiptData, festival: { name: string; 
   doc.text(festival.name, W / 2, 18, { align: 'center' })
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
-  doc.text(festival.location ?? 'Festival Committee', W / 2, 24.5, { align: 'center' })
+  doc.text([festival.committee_name, festival.location].filter(Boolean).join(' · ') || 'Festival Committee', W / 2, 24.5, { align: 'center' })
 
   doc.setTextColor(...MAROON)
   doc.setFont('helvetica', 'bold')
