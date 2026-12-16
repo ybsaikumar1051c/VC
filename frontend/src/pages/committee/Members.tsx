@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AnimatePresence, motion } from 'framer-motion'
-import { MailPlus, MoreVertical, ShieldCheck, UserCheck, UserX, Users } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { HandCoins, MailPlus, MoreVertical, ShieldCheck, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, ErrorState } from '@/components/common/EmptyState'
@@ -22,7 +22,10 @@ import { useAuth } from '@/hooks/useAuth'
 import { notifyDataChanged, useFetch } from '@/hooks/useFetch'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/services/api'
+import { donorService } from '@/services/donorService'
 import { memberService } from '@/services/memberService'
+import { DonorPicker } from '@/pages/collections/DonorPicker'
+import type { Donor } from '@/types/collection'
 import type { FestivalMember, RoleCode } from '@/types/user'
 import { formatDate } from '@/utils/date'
 import { ROLE_STYLES } from '@/utils/permissions'
@@ -57,6 +60,21 @@ export default function Members() {
   const { data, loading, error, reload, setData } = useFetch(() => memberService.list(), [])
   const [inviting, setInviting] = useState(false)
   const [toggling, setToggling] = useState<FestivalMember | null>(null)
+  const canAddDonor = can('donors.manage')
+  const donors = useFetch(() => donorService.list({ page_size: 1000, sort: 'name' }), [])
+  const donorByEmail = useMemo(() => donorIndex(donors.data?.items ?? []), [donors.data])
+  const donorFor = (m: FestivalMember) => (m.user?.email ? donorByEmail.get(m.user.email.toLowerCase()) : undefined)
+
+  async function addAsDonor(m: FestivalMember) {
+    try {
+      await donorService.create({ full_name: m.user?.full_name || m.user?.email || 'Member', email: m.user?.email ?? null, phone: m.user?.phone ?? null })
+      toast.success(`${m.user?.full_name ?? 'Member'} added to the donor list`)
+      donors.reload()
+      notifyDataChanged()
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
 
   async function changeRole(m: FestivalMember, role: RoleCode) {
     try {
@@ -89,12 +107,12 @@ export default function Members() {
         <EmptyState icon={Users} title="No members yet" description="Invite the treasurer and volunteers to get started." />
       ) : (
         <div className="space-y-6">
-          <MemberList title={`Active · ${active.length}`} rows={active} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} />
-          {inactive.length > 0 && <MemberList title={`Deactivated · ${inactive.length}`} rows={inactive} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} muted />}
+          <MemberList title={`Active · ${active.length}`} rows={active} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onAddDonor={canAddDonor ? addAsDonor : undefined} />
+          {inactive.length > 0 && <MemberList title={`Deactivated · ${inactive.length}`} rows={inactive} meId={me?.user.id} canManage={canManage} onRole={changeRole} onToggle={setToggling} donorFor={donorFor} onAddDonor={canAddDonor ? addAsDonor : undefined} muted />}
         </div>
       )}
 
-      <InviteDialog open={inviting} onOpenChange={setInviting} />
+      <InviteDialog open={inviting} onOpenChange={setInviting} onInvited={donors.reload} />
       <ConfirmDialog
         open={!!toggling}
         onOpenChange={(o) => !o && setToggling(null)}
@@ -125,6 +143,8 @@ function MemberList({
   canManage,
   onRole,
   onToggle,
+  donorFor,
+  onAddDonor,
   muted,
 }: {
   title: string
@@ -133,6 +153,8 @@ function MemberList({
   canManage: boolean
   onRole: (m: FestivalMember, role: RoleCode) => void
   onToggle: (m: FestivalMember) => void
+  donorFor: (m: FestivalMember) => Donor | undefined
+  onAddDonor?: (m: FestivalMember) => void
   muted?: boolean
 }) {
   return (
@@ -143,6 +165,7 @@ function MemberList({
           <AnimatePresence initial={false}>
             {rows.map((m) => {
               const isMe = m.user_id === meId
+              const donor = donorFor(m)
               return (
                 <motion.li key={m.id} variants={listItem} layout exit={{ opacity: 0, x: -20 }} className={cn('flex items-center gap-3 border-b p-4 last:border-0', muted && 'opacity-60')}>
                   <Avatar name={m.user?.full_name} className="h-10 w-10" />
@@ -153,7 +176,20 @@ function MemberList({
                     <p className="truncate text-xs text-muted-foreground">
                       {m.user?.email ?? '—'} · joined {formatDate(m.created_at)}
                     </p>
-                    <span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold sm:hidden', ROLE_STYLES[m.role_code])}>{ROLE_LABEL[m.role_code]}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className={cn('inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold sm:hidden', ROLE_STYLES[m.role_code])}>{ROLE_LABEL[m.role_code]}</span>
+                      {donor ? (
+                        <Link to={`/donors/${donor.id}`} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+                          <HandCoins className="h-3 w-3" /> Donor
+                        </Link>
+                      ) : (
+                        onAddDonor && (
+                          <button type="button" onClick={() => onAddDonor(m)} className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-primary hover:text-primary">
+                            <UserPlus className="h-3 w-3" /> Add as donor
+                          </button>
+                        )
+                      )}
+                    </span>
                   </div>
                   <motion.span key={m.role_code} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={cn('hidden rounded-full px-2.5 py-1 text-xs font-semibold sm:inline-block', ROLE_STYLES[m.role_code])}>
                     {ROLE_LABEL[m.role_code]}
@@ -197,16 +233,51 @@ const inviteSchema = z.object({
 })
 type InviteForm = z.infer<typeof inviteSchema>
 
-function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/** Donors keyed by lower-case email: a donor and a member with the same email are linked. */
+export function donorIndex(donors: Donor[]) {
+  const map = new Map<string, Donor>()
+  for (const d of donors) if (d.email) map.set(d.email.trim().toLowerCase(), d)
+  return map
+}
+
+export function InviteDialog({
+  open,
+  onOpenChange,
+  donor: initialDonor = null,
+  onInvited,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  /** Start from this donor (the donor profile's "Invite to committee"). */
+  donor?: Donor | null
+  onInvited?: () => void
+}) {
   const form = useForm<InviteForm>({ resolver: zodResolver(inviteSchema), defaultValues: { full_name: '', email: '', role_code: 'member' } })
   const { errors, isSubmitting } = form.formState
+  const [donor, setDonor] = useState<Donor | null>(null)
+
+  const pick = (d: Donor | null) => {
+    setDonor(d)
+    if (!d) return
+    form.setValue('full_name', d.full_name, { shouldValidate: true })
+    if (d.email) form.setValue('email', d.email, { shouldValidate: true })
+  }
+  // Opening from a donor's page: start with that donor filled in.
+  useEffect(() => {
+    if (open && initialDonor) pick(initialDonor)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDonor?.id])
 
   async function submit(values: InviteForm) {
     try {
       await memberService.invite(values)
+      // Link the donor to the new member by saving the email on the donor.
+      if (donor && !donor.email) await donorService.update(donor.id, { email: values.email }).catch(() => undefined)
       toast.success(`Invitation sent to ${values.email}`)
       notifyDataChanged()
+      onInvited?.()
       form.reset()
+      setDonor(null)
       onOpenChange(false)
     } catch (e) {
       toast.error(errorMessage(e))
@@ -229,6 +300,9 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
       }
     >
       <form id="invite-form" onSubmit={form.handleSubmit(submit)} className="space-y-4">
+        <Field label="From the donor list" htmlFor="inv-donor" hint={donor ? (donor.email ? 'Linked by email to this donor' : 'Their email will be saved on this donor, linking the two') : 'Optional: pick a donor to fill in their details'}>
+          <DonorPicker value={donor} onSelect={pick} onCreateNew={(name) => form.setValue('full_name', name, { shouldValidate: true })} />
+        </Field>
         <Field label="Full name" htmlFor="inv-name" error={errors.full_name?.message} required>
           <Input id="inv-name" autoComplete="off" {...form.register('full_name')} />
         </Field>

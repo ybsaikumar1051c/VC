@@ -138,3 +138,11 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text â
 - Use the donor's phone number so repeat donors are matched automatically.
 - Check **Pending verification** on the dashboard at the end of each day. It should reach zero before the immersion day.
 - Admins can see the **Audit log**: every change, who made it, and when.
+
+## Committee members and donors
+
+- **Invite from the donor list:** in Committee, tap **Invite member** and use **From the donor list** to pick a donor; their name and email are filled in. If the donor had no email, the one you type is saved on the donor.
+- **Linked by email:** a member and a donor with the same email are the same person. Members show a **Donor** badge (tap it to open the donor), and a donor's page shows **Committee member/treasurer/admin**.
+- **Add as donor:** a member who is not on the donor list has an **Add as donor** button.
+- **Invite to committee:** on a donor's page, admins can invite that donor straight away.
+

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { CalendarHeart, Gavel, Gift, HandCoins, Handshake, MapPin, Pencil, Phone, Plus, Trophy } from 'lucide-react'
+import { CalendarHeart, Gavel, Gift, HandCoins, Handshake, MailPlus, MapPin, Pencil, Phone, Plus, ShieldCheck, Trophy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorState } from '@/components/common/EmptyState'
 import { CardsSkeleton } from '@/components/common/Loader'
@@ -16,6 +16,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { useFetch } from '@/hooks/useFetch'
 import { cn } from '@/lib/utils'
 import { donorService } from '@/services/donorService'
+import { memberService } from '@/services/memberService'
+import { InviteDialog } from '@/pages/committee/Members'
 import type { DonorYear } from '@/types/event'
 import { formatINR, PAYMENT_MODE_LABELS } from '@/utils/currency'
 import { formatDate } from '@/utils/date'
@@ -26,6 +28,8 @@ export default function DonorProfile() {
   const { id = '' } = useParams()
   const { can } = useAuth()
   const [editing, setEditing] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const members = useFetch(() => memberService.list(), [])
   const { data: donor, error: donorError, reload: reloadDonor } = useFetch(() => donorService.get(id), [id])
   const { data: history, loading, error, reload } = useFetch(() => donorService.history(id), [id])
   const years = history?.years ?? []
@@ -36,6 +40,8 @@ export default function DonorProfile() {
   const sponsorships = years.flatMap((y) => y.sponsorships.map((sp) => ({ ...sp, year: y.year })))
   const yearsGiven = years.filter((y) => y.chandha_paise > 0).length
 
+  const email = donor?.email?.trim().toLowerCase()
+  const member = email ? members.data?.find((m) => m.user?.email?.toLowerCase() === email) : undefined
   const failed = (error && !history) || (donorError && !donor)
   return (
     <Page>
@@ -70,12 +76,22 @@ export default function DonorProfile() {
                   <MapPin className="h-3.5 w-3.5" /> {donor.area}
                 </span>
               )}
+              {member && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
+                  <ShieldCheck className="h-3.5 w-3.5" /> {`Committee ${member.role?.name?.toLowerCase() ?? member.role_code}${member.is_active ? '' : ' (inactive)'}`}
+                </span>
+              )}
               {donor.has_given === false && <span className="rounded-full bg-amber-500/15 px-3 py-1 text-sm font-semibold text-amber-700 dark:text-amber-400">Not given yet this year</span>}
             </span>
           )
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            {can('members.manage') && donor && members.data && !member && (
+              <Button variant="outline" onClick={() => setInviting(true)}>
+                <MailPlus /> Invite to committee
+              </Button>
+            )}
             {can('donors.manage') && donor && (
               <Button variant="outline" onClick={() => setEditing(true)}>
                 <Pencil /> Edit
@@ -164,6 +180,7 @@ export default function DonorProfile() {
       )}
 
       {donor && <DonorFormDialog donor={editing ? donor : null} onClose={() => { setEditing(false); reloadDonor(); reload() }} />}
+      {donor && <InviteDialog open={inviting} onOpenChange={setInviting} donor={donor} onInvited={() => { members.reload(); reloadDonor() }} />}
     </Page>
   )
 }

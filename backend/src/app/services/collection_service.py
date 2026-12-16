@@ -49,7 +49,7 @@ async def list_donors(
     }
     term = safe_search(search)
     if term:
-        params["or"] = f"(full_name.ilike.*{term}*,phone.ilike.*{term}*,area.ilike.*{term}*)"
+        params["or"] = f"(full_name.ilike.*{term}*,phone.ilike.*{term}*,area.ilike.*{term}*,email.ilike.*{term}*)"
     if area:
         params["area"] = f"eq.{area}"
     if given == "yes":

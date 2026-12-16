@@ -834,7 +834,7 @@ route('GET', '/donors', ({ fid, q }) => {
     recent: (a, b) => String(b.last_collected_on ?? '').localeCompare(String(a.last_collected_on ?? '')) || byName(a, b),
   }
   const rows = db.donors
-    .filter((d) => d.festival_id === fid && (!term || like(d.full_name, term) || like(d.phone, term) || like(d.area, term)) && (!area || d.area === area))
+    .filter((d) => d.festival_id === fid && (!term || like(d.full_name, term) || like(d.phone, term) || like(d.area, term) || like(d.email, term)) && (!area || d.area === area))
     .map(donorSummary)
     .filter((d) => !given || d.has_given === (given === 'yes'))
     .sort(sorts[sort] ?? byName)
