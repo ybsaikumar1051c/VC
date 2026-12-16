@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle, Home, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { reloadForNewVersion } from '@/lib/version'
 
 const CHUNK_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk \d+ failed/i
 const RELOAD_FLAG = 'vf-chunk-reload'
@@ -19,10 +20,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; fullScreen?:
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Page crashed:', error, info.componentStack)
-    if (CHUNK_ERROR.test(error.message) && !sessionStorage.getItem(RELOAD_FLAG)) {
-      sessionStorage.setItem(RELOAD_FLAG, '1')
-      window.location.reload()
-    }
+    if (CHUNK_ERROR.test(error.message)) reloadForNewVersion()
   }
 
   componentDidMount() {

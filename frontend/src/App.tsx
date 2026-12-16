@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { isStale } from '@/lib/version'
 import { Toaster } from 'sonner'
 import { CelebrationLayer } from '@/components/common/Celebration'
 import { Loader } from '@/components/common/Loader'
@@ -49,7 +50,21 @@ function Guard({ children, permission }: { children: ReactNode; permission?: Per
   return <ProtectedRoute permission={permission}>{children}</ProtectedRoute>
 }
 
+/** A newer deploy is live: load it on the next page change (nothing typed is lost). */
+function useReloadWhenStale() {
+  const { pathname } = useLocation()
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    if (isStale()) window.location.reload()
+  }, [pathname])
+}
+
 export default function App() {
+  useReloadWhenStale()
   const { dark } = useTheme()
   return (
     <MotionConfig reducedMotion="user">

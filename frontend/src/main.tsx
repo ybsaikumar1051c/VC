@@ -6,8 +6,10 @@ import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { AuthProvider } from './contexts/AuthContext'
 import './index.css'
 import { getLang } from './i18n/language'
+import { startVersionWatch } from './lib/version'
 
 async function boot() {
+  startVersionWatch()
   if (getLang() === 'te') {
     document.documentElement.lang = 'te'
     const [{ default: dict }, { startTranslator }] = await Promise.all([import('./i18n/te.json'), import('./i18n/translator')])
