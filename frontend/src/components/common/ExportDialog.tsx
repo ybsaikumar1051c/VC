@@ -50,7 +50,7 @@ export function ExportDialog<T>({
   fileName,
   filterLabel,
   columns,
-  scopes,
+  scopes: givenScopes,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -65,6 +65,10 @@ export function ExportDialog<T>({
   scopes: ExportScope<T>[]
 }) {
   const { festival } = useAuth()
+  const scopes: ExportScope<T>[] = [
+    ...givenScopes,
+    { value: 'empty', label: 'Empty sheet (no records)', hint: 'Only the column headings and empty rows, to fill in by hand', rows: async () => [] },
+  ]
   const [chosen, setChosen] = useState<string[]>([])
   const [blank, setBlank] = useState<string[]>([])
   const [writing, setWriting] = useState(true)
@@ -103,10 +107,14 @@ export function ExportDialog<T>({
       toast.error('Choose at least one column.')
       return
     }
+    if (s.value === 'empty' && !extraRows) {
+      toast.error('Choose how many empty rows the sheet should have.')
+      return
+    }
     setBusy(format)
     try {
       const rows = await s.rows()
-      const parts = [festival?.committee_name, festival ? (festival.name.includes(String(festival.year)) ? festival.name : `${festival.name} ${festival.year}`) : null, s.value === 'filtered' ? filterLabel : s.label, `${rows.length} records`, `Exported ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`]
+      const parts = [festival?.committee_name, festival ? (festival.name.includes(String(festival.year)) ? festival.name : `${festival.name} ${festival.year}`) : null, s.value === 'filtered' ? filterLabel : s.value === 'empty' ? null : s.label, s.value === 'empty' ? null : `${rows.length} records`, `Exported ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`]
       const sheet = {
         fileName: `${fileName}-${s.value}`,
         title,
@@ -124,7 +132,7 @@ export function ExportDialog<T>({
       } catch {
         /* storage unavailable */
       }
-      toast.success(format === 'pdf' ? `PDF ready: ${rows.length} records` : `Exported ${rows.length} records`)
+      toast.success(s.value === 'empty' ? `Empty sheet ready: ${extraRows} rows` : format === 'pdf' ? `PDF ready: ${rows.length} records` : `Exported ${rows.length} records`)
       onOpenChange(false)
     } catch (e) {
       toast.error(errorMessage(e))
@@ -163,7 +171,11 @@ export function ExportDialog<T>({
                   key={s.value}
                   className={cn('flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors', scope === s.value ? 'border-primary bg-primary/5' : 'hover:bg-accent/50')}
                 >
-                  <input type="radio" name="export-scope" className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]" checked={scope === s.value} onChange={() => setScope(s.value)} />
+                  <input type="radio" name="export-scope" className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]" checked={scope === s.value} onChange={() => {
+                      setScope(s.value)
+                      if (s.value === 'empty' && !extraRows) setExtraRows(25)
+                    }}
+                  />
                   <span>
                     <span className="font-medium">{s.label}</span>
                     {s.hint && <span className="block text-xs text-muted-foreground">{s.hint}</span>}

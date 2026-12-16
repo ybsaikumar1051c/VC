@@ -158,6 +158,7 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 - Click **Export** on the Chandha, Expenses or Donors page. Choose which records (all, what the page shows now, ticked rows, or a quick choice such as *Pending only* or *Not given yet*), and tick the columns you want. A column is kept even when it is empty.
 - **Download Excel** or **Download PDF**: both use the same choices. PDFs show amounts as "Rs." (the PDF font has no ₹ sign).
 - **Extra empty rows** (5, 10, 20, 50 or any number) add numbered blank rows after the list, to write in new entries.
+- **Empty sheet (no records)** downloads only the column headings, your extra columns and the empty rows, as a blank form to fill in by hand.
 - **Extra empty columns** add headed blank columns, such as *Amount received* or *Signature*, to fill in by hand after printing. *Taller rows for writing* leaves room in each row.
 - The sheet has a title, a coloured header that repeats on every printed page, borders on every cell, ₹ amounts and a total line. It prints across one page width. Your column choices are remembered for next time.
 
