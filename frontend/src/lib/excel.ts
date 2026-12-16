@@ -36,6 +36,8 @@ export interface ExcelOptions<T> {
   blankColumns?: string[]
   /** Taller rows, with room to write. */
   writingSpace?: boolean
+  /** Empty numbered rows after the list, to add entries by hand. */
+  extraRows?: number
 }
 
 const BORDER = '#9CA3AF'
@@ -90,7 +92,7 @@ function printSetup(headerRow: number, landscape: boolean): Feature<FileContent 
   }
 }
 
-export function buildSheet<T>({ title, subtitle, columns, rows, blankColumns = [], writingSpace }: Omit<ExcelOptions<T>, 'fileName'>) {
+export function buildSheet<T>({ title, subtitle, columns, rows, blankColumns = [], writingSpace, extraRows = 0 }: Omit<ExcelOptions<T>, 'fileName'>) {
   const width = 1 + columns.length + blankColumns.length
   const data: Row[] = []
 
@@ -136,6 +138,15 @@ export function buildSheet<T>({ title, subtitle, columns, rows, blankColumns = [
     for (let b = 0; b < blankColumns.length; b++) line.push({ value: undefined, ...bordered, ...fill })
     data.push(line)
   })
+
+  const extra = Math.max(0, Math.min(500, extraRows))
+  for (let i = 0; i < extra; i++) {
+    const n = rows.length + i
+    const fill: Cell = n % 2 === 1 ? { backgroundColor: ZEBRA } : {}
+    const line: Row = [{ value: n + 1, type: Number, align: 'center', alignVertical: 'center', textColor: '#6B7280', height: rowHeight, ...bordered, ...fill }]
+    for (let c = 0; c < columns.length + blankColumns.length; c++) line.push({ value: undefined, ...bordered, ...fill })
+    data.push(line)
+  }
 
   // Total line under the money columns.
   if (rows.length && columns.some((c) => c.type === 'money')) {

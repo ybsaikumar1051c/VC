@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, FileSpreadsheet, Plus, X } from 'lucide-react'
+import { FileSpreadsheet, FileText, Plus, Rows3, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/misc'
 import { Checkbox } from '@/components/common/DataTable'
 import { useAuth } from '@/hooks/useAuth'
 import { downloadExcel, type ExportColumn } from '@/lib/excel'
+import { downloadListPdf } from '@/lib/pdf'
 import { errorMessage } from '@/services/api'
 import { cn } from '@/lib/utils'
 
@@ -22,8 +23,10 @@ interface Saved {
   columns: string[]
   blank: string[]
   writing: boolean
+  extraRows?: number
 }
 
+const ROW_CHOICES = [0, 5, 10, 20, 50]
 const BLANK_SUGGESTIONS = ['Amount received', 'Signature', 'Remarks', 'Date', 'Phone']
 
 function load(key: string): Saved | null {
@@ -67,7 +70,8 @@ export function ExportDialog<T>({
   const [writing, setWriting] = useState(true)
   const [scope, setScope] = useState(scopes[0]?.value ?? '')
   const [newBlank, setNewBlank] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [extraRows, setExtraRows] = useState(0)
+  const [busy, setBusy] = useState<'excel' | 'pdf' | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -76,6 +80,7 @@ export function ExportDialog<T>({
     setChosen(saved ? saved.columns.filter((k) => keys.has(k)) : columns.filter((c) => c.default !== false).map((c) => c.key))
     setBlank(saved?.blank ?? [])
     setWriting(saved?.writing ?? true)
+    setExtraRows(saved?.extraRows ?? 0)
     setScope(scopes[0]?.value ?? '')
     setNewBlank('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,18 +96,18 @@ export function ExportDialog<T>({
   const toggle = (key: string, on: boolean) =>
     setChosen((c) => (on ? columns.filter((col) => c.includes(col.key) || col.key === key).map((col) => col.key) : c.filter((k) => k !== key)))
 
-  async function run() {
+  async function run(format: 'excel' | 'pdf') {
     const s = scopes.find((x) => x.value === scope) ?? scopes[0]
     const cols = columns.filter((c) => chosen.includes(c.key))
     if (!cols.length && !blank.length) {
       toast.error('Choose at least one column.')
       return
     }
-    setBusy(true)
+    setBusy(format)
     try {
       const rows = await s.rows()
       const parts = [festival?.committee_name, festival ? (festival.name.includes(String(festival.year)) ? festival.name : `${festival.name} ${festival.year}`) : null, s.value === 'filtered' ? filterLabel : s.label, `${rows.length} records`, `Exported ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`]
-      await downloadExcel({
+      const sheet = {
         fileName: `${fileName}-${s.value}`,
         title,
         subtitle: parts.filter(Boolean).join('  ·  '),
@@ -110,18 +115,21 @@ export function ExportDialog<T>({
         rows,
         blankColumns: blank,
         writingSpace: writing,
-      })
+        extraRows,
+      }
+      if (format === 'pdf') await downloadListPdf(sheet)
+      else await downloadExcel(sheet)
       try {
-        localStorage.setItem(`vf-export:${storageKey}`, JSON.stringify({ columns: chosen, blank, writing } satisfies Saved))
+        localStorage.setItem(`vf-export:${storageKey}`, JSON.stringify({ columns: chosen, blank, writing, extraRows } satisfies Saved))
       } catch {
         /* storage unavailable */
       }
-      toast.success(`Exported ${rows.length} records`)
+      toast.success(format === 'pdf' ? `PDF ready: ${rows.length} records` : `Exported ${rows.length} records`)
       onOpenChange(false)
     } catch (e) {
       toast.error(errorMessage(e))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -130,14 +138,17 @@ export function ExportDialog<T>({
       open={open}
       onOpenChange={(o) => !busy && onOpenChange(o)}
       title={`Export ${title}`}
-      description="A formatted Excel sheet, ready to print. Add empty columns to write in by hand."
+      description="Download as Excel or PDF, ready to print. Add empty columns and rows to write in by hand."
       footer={
         <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={!!busy}>
             Cancel
           </Button>
-          <Button onClick={run} loading={busy}>
-            <Download /> Download Excel
+          <Button variant="outline" onClick={() => run('pdf')} loading={busy === 'pdf'} disabled={!!busy}>
+            <FileText /> Download PDF
+          </Button>
+          <Button onClick={() => run('excel')} loading={busy === 'excel'} disabled={!!busy}>
+            <FileSpreadsheet /> Download Excel
           </Button>
         </>
       }
@@ -219,6 +230,37 @@ export function ExportDialog<T>({
               </button>
             ))}
           </div>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Extra empty rows (to add entries by hand)</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {ROW_CHOICES.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setExtraRows(n)}
+                className={cn('rounded-full border px-3 py-1 text-sm transition-colors', extraRows === n ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent/50')}
+              >
+                {n === 0 ? 'None' : `${n}`}
+              </button>
+            ))}
+            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+              <Rows3 className="h-4 w-4" />
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={500}
+                value={extraRows || ''}
+                placeholder="Other"
+                onChange={(e) => setExtraRows(Math.max(0, Math.min(500, Math.floor(Number(e.target.value) || 0))))}
+                aria-label="Number of empty rows"
+                className="h-9 w-24"
+              />
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">Numbered blank rows after the list, with the same columns.</p>
         </section>
 
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5">

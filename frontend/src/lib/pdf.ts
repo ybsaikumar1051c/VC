@@ -190,3 +190,103 @@ export async function downloadReport(opts: {
   }
   doc.save(opts.filename)
 }
+
+/**
+ * A list as a printable PDF table, from the same choices as the Excel export:
+ * chosen columns, empty columns and empty rows to fill in by hand, a total.
+ * The header repeats on every page; wide tables print landscape.
+ */
+export async function downloadListPdf<T>(opts: {
+  fileName: string
+  title: string
+  subtitle?: string
+  columns: import('@/lib/excel').ExportColumn<T>[]
+  rows: T[]
+  blankColumns?: string[]
+  extraRows?: number
+  writingSpace?: boolean
+}) {
+  const { jsPDF, autoTable } = await load()
+  const blank = opts.blankColumns ?? []
+  const widths = [6, ...opts.columns.map((c) => c.width ?? 16), ...blank.map((h) => Math.max(16, h.length + 4))]
+  const landscape = widths.reduce((s, w) => s + w, 0) > 95
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait' })
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const usable = W - 20
+  const scale = usable / widths.reduce((s, w) => s + w, 0)
+
+  const isNum = (c: { type?: string }) => c.type === 'money' || c.type === 'number'
+  const fmt = (c: import('@/lib/excel').ExportColumn<T>, r: T): string => {
+    const v = c.value(r)
+    if (v === null || v === undefined || v === '') return ''
+    if (c.type === 'money') return formatINR(Math.round(Number(v) * 100)).replace('₹', 'Rs. ')
+    if (c.type === 'number') return Number(v).toLocaleString('en-IN')
+    if (c.type === 'date') return formatDate(v instanceof Date ? v : String(v))
+    return String(v)
+  }
+
+  const body: string[][] = opts.rows.map((r, i) => [String(i + 1), ...opts.columns.map((c) => fmt(c, r)), ...blank.map(() => '')])
+  const extra = Math.max(0, Math.min(500, opts.extraRows ?? 0))
+  for (let i = 0; i < extra; i++) body.push([String(opts.rows.length + i + 1), ...opts.columns.map(() => ''), ...blank.map(() => '')])
+
+  let foot: string[][] | undefined
+  if (opts.rows.length && opts.columns.some((c) => c.type === 'money')) {
+    let labelled = false
+    const line = ['']
+    for (const c of opts.columns) {
+      if (c.type === 'money') {
+        const sum = opts.rows.reduce((s, r) => s + (Number(c.value(r)) || 0), 0)
+        line.push(formatINR(Math.round(sum * 100)).replace('₹', 'Rs. '))
+      } else if (!labelled) {
+        line.push(`Total (${opts.rows.length})`)
+        labelled = true
+      } else line.push('')
+    }
+    blank.forEach(() => line.push(''))
+    foot = [line]
+  }
+
+  const columnStyles: Record<number, { cellWidth: number; halign?: 'right' | 'center' }> = { 0: { cellWidth: widths[0] * scale, halign: 'center' } }
+  opts.columns.forEach((c, i) => (columnStyles[i + 1] = { cellWidth: widths[i + 1] * scale, ...(isNum(c) ? { halign: 'right' as const } : {}) }))
+  blank.forEach((_, i) => (columnStyles[opts.columns.length + 1 + i] = { cellWidth: widths[opts.columns.length + 1 + i] * scale }))
+
+  doc.setTextColor(...MAROON)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(15)
+  doc.text(opts.title, 10, 14)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(90, 90, 90)
+  if (opts.subtitle) doc.text(opts.subtitle.replace(/₹/g, 'Rs. '), 10, 20)
+
+  const money = opts.columns.map((c, i) => (isNum(c) ? i + 1 : -1)).filter((i) => i >= 0)
+  autoTable(doc, {
+    startY: 25,
+    head: [['S.No', ...opts.columns.map((c) => c.header), ...blank]],
+    body,
+    foot,
+    showHead: 'everyPage',
+    showFoot: 'lastPage',
+    theme: 'grid',
+    margin: { left: 10, right: 10, top: 12, bottom: 14 },
+    styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [156, 163, 175], lineWidth: 0.2, textColor: [31, 41, 55], valign: 'middle', minCellHeight: opts.writingSpace ? 9 : 6.5, overflow: 'linebreak' },
+    headStyles: { fillColor: [253, 231, 211], textColor: [124, 45, 18], fontStyle: 'bold', minCellHeight: 8 },
+    footStyles: { fillColor: [253, 231, 211], textColor: [124, 45, 18], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [249, 250, 251] },
+    columnStyles,
+    didParseCell: (d) => {
+      if ((d.section === 'head' || d.section === 'foot') && money.includes(d.column.index)) d.cell.styles.halign = 'right'
+      if (d.section === 'head' && d.column.index === 0) d.cell.styles.halign = 'center'
+    },
+  })
+
+  const pages = doc.getNumberOfPages()
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i)
+    doc.setFontSize(7)
+    doc.setTextColor(140, 140, 140)
+    doc.text(`${opts.title} · Page ${i} of ${pages}`, W / 2, H - 6, { align: 'center' })
+  }
+  doc.save(opts.fileName.endsWith('.pdf') ? opts.fileName : `${opts.fileName}.pdf`)
+}
