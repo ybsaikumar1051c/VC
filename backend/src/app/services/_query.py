@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -11,7 +12,9 @@ from app.schemas.common import Page
 _UNSAFE = re.compile(r"[,()*:\\\"'%]")
 _AMOUNT = re.compile(r"^(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?\s*(?:/-)?$", re.IGNORECASE)
 _PHONE_CHARS = re.compile(r"^[\d\s+()-]+$")
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 MAX_WORDS = 5
+log = logging.getLogger(__name__)
 
 
 def safe_search(term: str | None) -> str | None:
@@ -100,6 +103,31 @@ def add_conditions(params: dict[str, str], conditions: list[str]) -> None:
     existing = params.get("and")
     parts = [existing[1:-1]] if existing else []
     params["and"] = f"({','.join(parts + conditions)})"
+
+
+FUZZY_LIMIT = 150  # ids per search: keeps the request URL short
+
+
+async def fuzzy_ids(db: Any, token: str, festival_id: str, kind: str, s: Search) -> list[str]:
+    """Ids of rows that match with spelling differences (migration 030), or [] if unavailable.
+
+    Not used for numbers (phones, amounts, references): those must match exactly.
+    """
+    if s.phone or s.amount_paise is not None or not any(len(w) >= 3 for w in s.words):
+        return []
+    try:
+        rows = await db.rpc("fuzzy_search_ids", token, {"p_festival": festival_id, "p_kind": kind, "p_term": s.text})
+    except Exception as exc:  # noqa: BLE001 - normal search still works without it
+        log.info("fuzzy search unavailable: %s", exc)
+        return []
+    if not isinstance(rows, list):
+        return []
+    ids = [r if isinstance(r, str) else (r.get("fuzzy_search_ids") or r.get("id")) if isinstance(r, dict) else None for r in rows]
+    return [i for i in ids if isinstance(i, str) and _UUID.match(i)][:FUZZY_LIMIT]
+
+
+def ids_in(column: str, ids: list[str]) -> list[str]:
+    return [f"{column}.in.({','.join(ids)})"] if ids else []
 
 
 def page_of(items: list[Any], total: int | None, page: int, page_size: int) -> Page[Any]:

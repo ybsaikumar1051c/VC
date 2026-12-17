@@ -11,7 +11,7 @@ from typing import Any
 from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import NotFoundError
 from app.database.supabase_client import SupabaseClient
-from app.services._query import add_conditions, page_of, parse_search, word_groups
+from app.services._query import add_conditions, fuzzy_ids, ids_in, page_of, parse_search, word_groups
 from app.utils.currency import format_inr
 
 
@@ -19,7 +19,8 @@ async def list_receipts(db: SupabaseClient, ctx: FestivalContext, *, search: str
     params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "*", "order": "issued_at.desc"}
     s = parse_search(search)
     if s:
-        add_conditions(params, word_groups(s, ["donor_name", "receipt_no"], amount_column="amount_paise"))
+        similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "receipts", s)
+        add_conditions(params, word_groups(s, ["donor_name", "receipt_no"], amount_column="amount_paise", extra=ids_in("id", similar)))
     rows, total = await db.select("receipts", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
     return page_of(rows, total, page, page_size)
 

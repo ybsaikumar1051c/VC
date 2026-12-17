@@ -11,7 +11,7 @@ from app.database.supabase_client import SupabaseClient
 from app.schemas.collection import CollectionBulkStatus, CollectionCreate, CollectionUpdate, DonorCreate, DonorUpdate
 from app.schemas.common import Page
 from app.services import bulk
-from app.services._query import add_conditions, page_of, parse_search, word_groups
+from app.services._query import add_conditions, fuzzy_ids, ids_in, page_of, parse_search, word_groups
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
 
@@ -50,7 +50,8 @@ async def list_donors(
     }
     s = parse_search(search)
     if s:
-        add_conditions(params, word_groups(s, ["full_name", "phone", "area", "email"], phone_column="phone"))
+        similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "donors", s)
+        add_conditions(params, word_groups(s, ["full_name", "phone", "area", "email"], phone_column="phone", extra=ids_in("id", similar)))
     if area:
         params["area"] = f"eq.{area}"
     if given == "yes":
@@ -141,8 +142,10 @@ async def list_collections(
         # Donor name / phone / area live on donors: find those donors first.
         donor_params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "id"}
         add_conditions(donor_params, word_groups(s, ["full_name", "area"], phone_column="phone"))
-        donors, _ = await db.select("donors", ctx.token, donor_params, limit=500)
-        extra = [f"donor_id.in.({','.join(d['id'] for d in donors)})"] if donors else []
+        donors, _ = await db.select("donors", ctx.token, donor_params, limit=200)
+        similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "donors", s)
+        donor_ids = list(dict.fromkeys([d["id"] for d in donors] + similar))[:250]
+        extra = ids_in("donor_id", donor_ids)
         conditions = word_groups(s, ["reference", "notes"], amount_column="amount_paise", extra=extra)
         add_conditions(params, conditions)
     rows, total = await db.select("collections", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)

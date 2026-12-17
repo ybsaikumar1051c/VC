@@ -9,7 +9,7 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.database.supabase_client import SupabaseClient
 from app.schemas.common import Page
 from app.schemas.expense import CategoryCreate, CategoryUpdate, ExpenseBulk, ExpenseCreate, ExpenseDecision, ExpensePayment, ExpenseUpdate
-from app.services._query import add_conditions, page_of, parse_search, word_groups
+from app.services._query import add_conditions, fuzzy_ids, ids_in, page_of, parse_search, word_groups
 from app.services import bulk, push_service
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
@@ -80,7 +80,8 @@ async def list_expenses(
         params["category_id"] = f"eq.{validate_uuid(category_id)}"
     s = parse_search(search)
     if s:
-        add_conditions(params, word_groups(s, ["title", "vendor", "reference", "description"], amount_column="amount_paise"))
+        similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "expenses", s)
+        add_conditions(params, word_groups(s, ["title", "vendor", "reference", "description"], amount_column="amount_paise", extra=ids_in("id", similar)))
     rows, total = await db.select("expenses", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
     return page_of(rows, total, page, page_size)
 

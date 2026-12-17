@@ -13,7 +13,7 @@ from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import NotFoundError
 from app.database.supabase_client import SupabaseClient
 from app.schemas.common import Page
-from app.services._query import add_conditions, page_of, parse_search, word_groups
+from app.services._query import add_conditions, fuzzy_ids, ids_in, page_of, parse_search, word_groups
 
 TX_SELECT = "*,creator:users!transactions_created_by_fkey(id,full_name)"
 
@@ -79,7 +79,8 @@ async def list_transactions(
         params["transaction_date"] = f"lte.{date_to}"
     s = parse_search(search)
     if s:
-        add_conditions(params, word_groups(s, ["description", "reference"], amount_column="amount_paise"))
+        similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "transactions", s)
+        add_conditions(params, word_groups(s, ["description", "reference"], amount_column="amount_paise", extra=ids_in("id", similar)))
     rows, total = await db.select("transactions", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
     await _mark_reversed(db, ctx, rows)
     return page_of(rows, total, page, page_size)

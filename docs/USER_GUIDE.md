@@ -134,7 +134,7 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 
 ## Tips
 
-- **Searching:** type words in any order ("reddy ramesh" finds Ramesh Reddy). Phone numbers work with or without spaces, +91 or a leading 0. An amount like `500`, `₹5,000` or `1,00,000` finds entries of exactly that amount.
+- **Searching:** type words in any order ("reddy ramesh" finds Ramesh Reddy). Phone numbers work with or without spaces, +91 or a leading 0. An amount like `500`, `₹5,000` or `1,00,000` finds entries of exactly that amount. Spelling differences are forgiven too: "sreenivas" finds Srinivas, "dasarath" finds Dhasarath, "baskar reddi" finds Bhaskar Reddy.
 - **Signature on messages:** WhatsApp messages end with your committee name (Festival settings). Type your own in **Settings → General → Signature** to change it, and use `{committee}` anywhere in a message for the committee name.
 - Verify cash the same day it's handed over.
 - Use the donor's phone number so repeat donors are matched automatically.
