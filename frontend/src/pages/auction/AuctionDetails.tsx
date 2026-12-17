@@ -118,7 +118,7 @@ export default function AuctionDetails() {
             <AuctionAmount a={a} className="text-2xl font-extrabold" />
             <ContactButtons
               phone={a.winning_bid.bidder_phone}
-              name={a.winning_bid.bidder_name}
+              name={a.winning_bid.donor?.official_name?.trim() || a.winning_bid.bidder_name}
               vars={auctionVars(a)}
               template={a.status === 'paid' ? 'custom' : 'auction_won'}
               size="sm"

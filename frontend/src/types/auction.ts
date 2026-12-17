@@ -38,7 +38,7 @@ export interface Auction {
   paid_at: string | null
   reference: string
   created_at: string
-  winning_bid?: Pick<AuctionBid, 'id' | 'bidder_name' | 'bidder_phone' | 'amount_paise' | 'created_at'> | null
+  winning_bid?: (Pick<AuctionBid, 'id' | 'bidder_name' | 'bidder_phone' | 'amount_paise' | 'created_at'> & { donor?: { official_name?: string | null } | null }) | null
   bids?: AuctionBid[]
   bid_count?: number
   highest_bid_paise?: number | null

@@ -96,3 +96,36 @@ def test_empty_filters_are_ignored(client):
 def test_page_size_up_to_1000(client):
     assert client.get("/api/v1/collections?page_size=1000", headers=headers()).status_code == 200
     assert client.get("/api/v1/collections?page_size=1001", headers=headers()).status_code == 422
+
+
+def test_donor_official_name_saved_and_cleared(client, fake_db):
+    created = client.post("/api/v1/donors", headers=headers(), json={"full_name": "y.bhaskar reddy", "official_name": "  Yerram Bhaskar Reddy "})
+    assert created.status_code == 201, created.text
+    assert created.json()["official_name"] == "Yerram Bhaskar Reddy"
+    donor_id = created.json()["id"]
+    cleared = client.patch(f"/api/v1/donors/{donor_id}", headers=headers(), json={"official_name": ""})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["official_name"] is None
+
+
+def test_donor_official_name_length_limit(client):
+    r = client.post("/api/v1/donors", headers=headers(), json={"full_name": "x", "official_name": "a" * 151})
+    assert r.status_code == 422
+
+
+def test_older_receipts_show_official_name(client, fake_db):
+    import uuid
+
+    from tests.conftest import FESTIVAL_ID
+
+    with_name, without = str(uuid.uuid4()), str(uuid.uuid4())
+    fake_db.tables["collections"] = [
+        {"id": with_name, "festival_id": FESTIVAL_ID, "donor": {"official_name": "Yerram Bhaskar Reddy"}},
+        {"id": without, "festival_id": FESTIVAL_ID, "donor": {"official_name": None}},
+    ]
+    fake_db.tables["receipts"] = [
+        {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "source_type": "collection", "source_id": with_name, "donor_name": "y.bhaskar reddy", "issued_at": "2026-09-13"},
+        {"id": str(uuid.uuid4()), "festival_id": FESTIVAL_ID, "source_type": "collection", "source_id": without, "donor_name": "m.sekhar reddy", "issued_at": "2026-09-12"},
+    ]
+    items = client.get("/api/v1/collections/receipts", headers=headers()).json()["items"]
+    assert sorted(r["donor_name"] for r in items) == ["Yerram Bhaskar Reddy", "m.sekhar reddy"]

@@ -15,8 +15,10 @@ class DonorCreate(BaseModel):
     address: str | None = Field(default=None, max_length=300)
     area: str | None = Field(default=None, max_length=80)
     notes: str | None = Field(default=None, max_length=500)
+    # Full name with surname, for receipts and WhatsApp messages (migration 031). Empty: use full_name.
+    official_name: str | None = Field(default=None, max_length=150)
 
-    @field_validator("full_name", "address", "area", "notes", "email", "phone", mode="before")
+    @field_validator("full_name", "official_name", "address", "area", "notes", "email", "phone", mode="before")
     @classmethod
     def _strip(cls, v):
         return clean_text(v) if isinstance(v, str) else v

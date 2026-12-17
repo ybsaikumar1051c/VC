@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { officialName } from '@/lib/whatsapp'
 import { CalendarDays, Download, HandCoins, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChandhaAmount, ChandhaBulkActions, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
@@ -95,7 +96,7 @@ export default function Chandha() {
       header: 'Contact',
       cell: (c) =>
         c.donor?.phone ? (
-          <ContactButtons phone={c.donor.phone} name={c.donor.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+          <ContactButtons phone={c.donor.phone} name={officialName(c.donor)} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
         ) : (
           <span className="text-xs text-muted-foreground">No phone</span>
         ),
@@ -195,7 +196,7 @@ export default function Chandha() {
                     <CalendarDays className="h-4 w-4" />
                     {formatDate(c.collected_on)}
                   </span>
-                  <ContactButtons phone={c.donor?.phone} name={c.donor?.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+                  <ContactButtons phone={c.donor?.phone} name={officialName(c.donor)} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
                 </div>
               </div>
             )}

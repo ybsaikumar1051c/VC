@@ -79,6 +79,11 @@ export function templateText(festival: Festival | null | undefined, key: Templat
   return messageSettings(festival)[key] || DEFAULT_TEMPLATES.en[key]
 }
 
+/** The name for receipts and messages: the donor's official name when set, else their list name. */
+export function officialName(d: { full_name?: string | null; official_name?: string | null } | null | undefined): string {
+  return d?.official_name?.trim() || d?.full_name?.trim() || ''
+}
+
 /** The committee's name (Festival settings), else "<festival> Committee". */
 export function committeeName(festival: Festival | null | undefined): string {
   const name = festival?.committee_name?.trim()

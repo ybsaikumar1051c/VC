@@ -23,6 +23,7 @@ import {
   TEMPLATE_INFO,
   baseVars,
   fillTemplate,
+  officialName,
   openWhatsApp,
   templateText,
   waLink,
@@ -102,12 +103,12 @@ export default function Messages() {
   const recipients: Recipient[] = useMemo(() => {
     const all = donors.data?.items ?? []
     if (kind === 'thank_you')
-      return all.filter((d) => (d.total_paise ?? 0) > 0).map((d) => ({ key: d.id, name: d.full_name, phone: d.phone, vars: { amount: formatINR(d.total_paise ?? 0) }, note: formatINR(d.total_paise ?? 0) }))
+      return all.filter((d) => (d.total_paise ?? 0) > 0).map((d) => ({ key: d.id, name: officialName(d), phone: d.phone, vars: { amount: formatINR(d.total_paise ?? 0) }, note: formatINR(d.total_paise ?? 0) }))
     if (kind === 'pending') {
       const byDonor = new Map<string, Recipient & { paise: number }>()
       for (const c of pending.data?.items ?? []) {
         const id = c.donor_id
-        const r = byDonor.get(id) ?? { key: id, name: c.donor?.full_name ?? 'Donor', phone: c.donor?.phone ?? null, vars: {}, paise: 0 }
+        const r = byDonor.get(id) ?? { key: id, name: officialName(c.donor) || 'Donor', phone: c.donor?.phone ?? null, vars: {}, paise: 0 }
         r.paise += c.amount_paise
         r.vars = { amount: formatINR(r.paise) }
         r.note = `${formatINR(r.paise)} pending`
@@ -118,10 +119,10 @@ export default function Messages() {
     if (kind === 'auction_won')
       return (auctions.data?.items ?? [])
         .filter((a) => a.status === 'closed' && a.winning_bid)
-        .map((a) => ({ key: a.id, name: a.winning_bid!.bidder_name, phone: a.winning_bid!.bidder_phone, vars: auctionVars(a), note: `${a.item_name} · ${formatINR(a.winning_bid!.amount_paise)}` }))
+        .map((a) => ({ key: a.id, name: a.winning_bid!.donor?.official_name?.trim() || a.winning_bid!.bidder_name, phone: a.winning_bid!.bidder_phone, vars: auctionVars(a), note: `${a.item_name} · ${formatINR(a.winning_bid!.amount_paise)}` }))
     return all
       .filter((d) => audience === 'all' || (audience === 'given' ? d.has_given : !d.has_given))
-      .map((d) => ({ key: d.id, name: d.full_name, phone: d.phone, vars: {}, note: d.area ?? undefined }))
+      .map((d) => ({ key: d.id, name: officialName(d), phone: d.phone, vars: {}, note: d.area ?? undefined }))
   }, [kind, audience, donors.data, pending.data, auctions.data])
 
   const reachable = recipients.filter((r) => waNumber(r.phone))

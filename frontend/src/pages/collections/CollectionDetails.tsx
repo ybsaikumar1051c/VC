@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { officialName } from '@/lib/whatsapp'
 import { Download } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { ChandhaAmount, ChandhaStatusSelect, chandhaState } from '@/components/collections/ChandhaControls'
@@ -76,7 +77,7 @@ export default function CollectionDetails() {
                   {c.donor?.phone ? (
                     <span className="inline-flex items-center gap-2">
                       {c.donor.phone}
-                      <ContactButtons phone={c.donor.phone} name={c.donor.full_name} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
+                      <ContactButtons phone={c.donor.phone} name={officialName(c.donor)} vars={chandhaVars(c)} template={chandhaTemplate(c)} size="sm" />
                     </span>
                   ) : (
                     '—'

@@ -13,7 +13,7 @@ from app.services._query import page_of
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
 
-AUCTION_SELECT = "*,winning_bid:auction_bids!auctions_winning_bid_fk(id,bidder_name,bidder_phone,amount_paise,created_at)"
+AUCTION_SELECT = "*,winning_bid:auction_bids!auctions_winning_bid_fk(id,bidder_name,bidder_phone,amount_paise,created_at,donor:donors(official_name))"
 
 
 async def _attach_bid_stats(db: SupabaseClient, ctx: FestivalContext, rows: list[dict[str, Any]]) -> None:

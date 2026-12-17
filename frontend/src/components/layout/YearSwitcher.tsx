@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from '@/components/ui/dropdown'
 import { useAuth } from '@/hooks/useAuth'
 import { groupFestivalYears, nextYearOf, oldestYearOf, yearStatus, YEAR_STATUS_LABEL, type YearStatus } from '@/lib/festivalYears'
-import { useReminders } from '@/lib/reminders'
+import { useReminderReads, useReminders } from '@/lib/reminders'
 import { cn } from '@/lib/utils'
 
 export const YEAR_STATUS_STYLE: Record<YearStatus, string> = {
@@ -127,14 +127,15 @@ export function FestivalYearSwitcher() {
 /** Bell with the reminders that are due now. */
 export function ReminderBell() {
   const { reminders } = useReminders()
+  const { unread, isUnread, markRead, markAllRead } = useReminderReads(reminders)
   const navigate = useNavigate()
-  const count = reminders.length
+  const count = unread
   return (
     <Dropdown>
       <DropdownTrigger asChild>
         <button
           className="relative flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
-          aria-label={count ? `${count} reminder${count === 1 ? '' : 's'}` : 'Reminders'}
+          aria-label={count ? `${count} new reminder${count === 1 ? '' : 's'}` : 'Reminders'}
         >
           {count ? (
             <motion.span animate={{ rotate: [0, -14, 12, -8, 6, 0] }} transition={{ duration: 0.9, delay: 0.6 }}>
@@ -149,21 +150,43 @@ export function ReminderBell() {
         </button>
       </DropdownTrigger>
       <DropdownContent className="w-80">
-        <DropdownLabel>Reminders</DropdownLabel>
-        {count === 0 ? (
+        <div className="flex items-center justify-between pr-1">
+          <DropdownLabel>Reminders</DropdownLabel>
+          {count > 0 && (
+            <button
+              type="button"
+              onClick={markAllRead}
+              className="rounded-md px-2 py-1 text-xs font-medium text-primary transition hover:bg-primary/10"
+            >
+              Mark all as read
+            </button>
+          )}
+        </div>
+        {reminders.length === 0 ? (
           <p className="px-2 pb-2 text-sm text-muted-foreground">Nothing due. Upcoming events remind you here before they happen.</p>
         ) : (
-          reminders.map((r) => (
-            <DropdownItem key={r.id} onSelect={() => navigate(r.to)} className="items-start py-2">
-              <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', r.daysLeft === 0 ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary')}>
-                {r.kind === 'next_year' ? <CalendarPlus className="h-4 w-4" /> : <CalendarDays className="h-4 w-4" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{r.title}</p>
-                <p className="text-xs text-muted-foreground">{r.detail}</p>
-              </div>
-            </DropdownItem>
-          ))
+          reminders.map((r) => {
+            const fresh = isUnread(r)
+            return (
+              <DropdownItem
+                key={r.id}
+                onSelect={() => {
+                  markRead(r)
+                  navigate(r.to)
+                }}
+                className="items-start py-2"
+              >
+                <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', fresh ? (r.daysLeft === 0 ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary') : 'bg-muted text-muted-foreground')}>
+                  {r.kind === 'next_year' ? <CalendarPlus className="h-4 w-4" /> : <CalendarDays className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={cn('font-medium', !fresh && 'text-muted-foreground')}>{r.title}</p>
+                  <p className="text-xs text-muted-foreground">{r.detail}</p>
+                </div>
+                {fresh && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="New" />}
+              </DropdownItem>
+            )
+          })
         )}
         <DropdownSeparator />
         <DropdownItem onSelect={() => navigate('/events')}>

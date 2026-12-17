@@ -16,7 +16,7 @@ from app.utils.dates import today_ist
 from app.utils.reference import make_reference
 
 COLLECTION_SELECT = (
-    "*,donor:donors!inner(id,full_name,phone,area),"
+    "*,donor:donors!inner(id,full_name,official_name,phone,area),"
     "collector:users!collections_collected_by_fkey(id,full_name),"
     "verifier:users!collections_verified_by_fkey(id,full_name)"
 )
@@ -51,7 +51,7 @@ async def list_donors(
     s = parse_search(search)
     if s:
         similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "donors", s)
-        add_conditions(params, word_groups(s, ["full_name", "phone", "area", "email"], phone_column="phone", extra=ids_in("id", similar)))
+        add_conditions(params, word_groups(s, ["full_name", "official_name", "phone", "area", "email"], phone_column="phone", extra=ids_in("id", similar)))
     if area:
         params["area"] = f"eq.{area}"
     if given == "yes":
@@ -98,6 +98,8 @@ async def create_donor(db: SupabaseClient, ctx: FestivalContext, payload: DonorC
 async def update_donor(db: SupabaseClient, ctx: FestivalContext, donor_id: str, payload: DonorUpdate) -> dict[str, Any]:
     validate_uuid(donor_id)
     data = payload.model_dump(exclude_unset=True)
+    if "official_name" in data and not (data["official_name"] or "").strip():
+        data["official_name"] = None  # cleared: receipts and messages use the list name again
     rows = await db.update("donors", ctx.token, {"id": f"eq.{donor_id}", "festival_id": f"eq.{ctx.festival_id}"}, data)
     if not rows:
         raise NotFoundError("Donor not found")
@@ -141,7 +143,7 @@ async def list_collections(
     if s:
         # Donor name / phone / area live on donors: find those donors first.
         donor_params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "id"}
-        add_conditions(donor_params, word_groups(s, ["full_name", "area"], phone_column="phone"))
+        add_conditions(donor_params, word_groups(s, ["full_name", "official_name", "area"], phone_column="phone"))
         donors, _ = await db.select("donors", ctx.token, donor_params, limit=200)
         similar = await fuzzy_ids(db, ctx.token, ctx.festival_id, "donors", s)
         donor_ids = list(dict.fromkeys([d["id"] for d in donors] + similar))[:250]
@@ -172,6 +174,9 @@ async def get_collection(db: SupabaseClient, ctx: FestivalContext, collection_id
             "order": "cancelled_at.asc.nullsfirst,issued_at.desc",
         },
     )
+    official = ((row.get("donor") or {}).get("official_name") or "").strip()
+    if row["receipt"] and official:
+        row["receipt"]["donor_name"] = official  # receipts issued before the official name was added
     row["transactions"], _ = await db.select(
         "transactions", ctx.token, {"source_id": f"eq.{collection_id}", "select": "*", "order": "created_at.asc"}
     )

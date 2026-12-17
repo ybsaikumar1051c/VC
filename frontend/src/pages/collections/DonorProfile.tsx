@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { officialName } from '@/lib/whatsapp'
 import { motion } from 'framer-motion'
 import { CalendarHeart, Gavel, Gift, HandCoins, Handshake, MailPlus, MapPin, Pencil, Phone, Plus, ShieldCheck, Trophy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -51,7 +52,14 @@ export default function DonorProfile() {
         title={
           <span className="flex items-center gap-3">
             <Avatar name={donor?.full_name ?? history?.donor.full_name} className="h-12 w-12 text-base" />
-            <span className="min-w-0 truncate">{donor?.full_name ?? history?.donor.full_name ?? 'Donor'}</span>
+            <span className="min-w-0">
+              <span className="block truncate">{donor?.full_name ?? history?.donor.full_name ?? 'Donor'}</span>
+              {donor?.official_name?.trim() && donor.official_name.trim() !== donor.full_name && (
+                <span className="block truncate text-sm font-normal text-muted-foreground" title="Official name: used on receipts and WhatsApp messages">
+                  {donor.official_name}
+                </span>
+              )}
+            </span>
           </span>
         }
         description={
@@ -65,7 +73,7 @@ export default function DonorProfile() {
               {donor.phone && (
                 <ContactButtons
                   phone={donor.phone}
-                  name={donor.full_name}
+                  name={officialName(donor)}
                   vars={{ amount: donor.total_paise ? formatINR(donor.total_paise) : '' }}
                   template={donor.total_paise ? 'thank_you' : 'festival'}
                   size="sm"

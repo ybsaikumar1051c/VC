@@ -879,10 +879,12 @@ route('PATCH', '/donors/:id', ({ fid, params, body }) => {
 // collections --------------------------------------------------------
 function collectionDetail(id: string, fid: string) {
   const c = db.collections.find((x) => x.id === id && x.festival_id === fid) ?? fail(404, 'not_found', 'Collection not found')
+  const receipt = db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id && !r.cancelled_at)
+    ?? db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id) ?? null
+  const official = db.donors.find((d) => d.id === c.donor_id)?.official_name?.trim()
   return {
     ...enrichCollection(c),
-    receipt: db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id && !r.cancelled_at)
-      ?? db.receipts.find((r) => r.source_type === 'collection' && r.source_id === id) ?? null,
+    receipt: receipt && official ? { ...receipt, donor_name: official } : receipt,
     transactions: db.transactions.filter((t) => t.source_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at)),
     attachments: db.attachments.filter((f) => f.entity_type === 'collection' && f.entity_id === id),
   }

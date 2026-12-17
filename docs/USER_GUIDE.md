@@ -80,9 +80,13 @@ If last year's balance wasn't carried when the years were linked, **Settings →
 
 ## Donor profiles
 
+**Official name:** edit a donor and fill **Official name**: the full name with surname, e.g. *Yerram Bhaskar Reddy*. Receipts (Chandha and auction wins) and WhatsApp messages use it; leave it empty to use the list name. Search finds donors by either name.
+
 Open any donor to see every year side by side: Chandha per year, each gift, laddu auction wins, bids and sponsorships. **Record Chandha** on the profile opens the form with the donor and last year's amount filled in.
 
 ## Events & reminders
+
+The bell counts reminders you haven't opened yet. Open one, or tap **Mark all as read**, and the count goes down. A reminder shows as new again when its day changes ("In 3 days" → "Tomorrow").
 
 Add the pratishtapana, laddu auction, cultural nights, procession and committee meetings under **Events & reminders**, each with how many days before to remind. Due reminders show on the bell at the top and on the dashboard. Tap **Turn on** to get pop-up notifications on that phone while the app is open. **Add to phone calendar** downloads a calendar file with alarms, so reminders ring even with the app closed. Next year gets the same events with the dates moved.
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { officialName } from '@/lib/whatsapp'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -31,6 +32,7 @@ import { ContactButtons } from '@/components/messages/ContactButtons'
 
 const schema = z.object({
   full_name: z.string().trim().min(1, 'Name is required').max(120),
+  official_name: z.string().trim().max(150),
   phone: z.string().trim().regex(/^([0-9+ -]{6,20})?$/, 'Enter a valid phone number'),
   email: z.string().trim().email('Enter a valid email').or(z.literal('')),
   area: z.string().trim().max(80),
@@ -147,6 +149,9 @@ export default function Donors() {
                 <Avatar name={d.full_name} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 break-words font-semibold leading-snug">{d.full_name}</p>
+                  {d.official_name?.trim() && d.official_name.trim() !== d.full_name && (
+                    <p className="truncate text-xs text-foreground/70" title="Official name: used on receipts and WhatsApp messages">{d.official_name}</p>
+                  )}
                   <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                     {d.area && <MapPin className="h-3 w-3 shrink-0" />}
                     <span className="truncate">{d.area ?? d.phone ?? 'No details'}</span>
@@ -172,7 +177,7 @@ export default function Donors() {
                 </Link>
                 <ContactButtons
                   phone={d.phone}
-                  name={d.full_name}
+                  name={officialName(d)}
                   vars={{ amount: d.total_paise ? formatINR(d.total_paise) : '' }}
                   template={d.has_given ? 'thank_you' : 'festival'}
                   size="sm"
@@ -208,13 +213,13 @@ export function DonorFormDialog({ donor, onClose }: { donor: Donor | 'new' | nul
     if (donor)
       reset(
         isNew
-          ? { full_name: '', phone: '', email: '', area: '', address: '', notes: '' }
-          : { full_name: donor.full_name, phone: donor.phone ?? '', email: donor.email ?? '', area: donor.area ?? '', address: donor.address ?? '', notes: donor.notes ?? '' },
+          ? { full_name: '', official_name: '', phone: '', email: '', area: '', address: '', notes: '' }
+          : { full_name: donor.full_name, official_name: donor.official_name ?? '', phone: donor.phone ?? '', email: donor.email ?? '', area: donor.area ?? '', address: donor.address ?? '', notes: donor.notes ?? '' },
       )
   }, [donor, isNew, reset])
 
   const onSubmit = handleSubmit(async (v) => {
-    const body = { full_name: v.full_name, phone: v.phone || null, email: v.email || null, area: v.area || null, address: v.address || null, notes: v.notes || null }
+    const body = { full_name: v.full_name, official_name: v.official_name || null, phone: v.phone || null, email: v.email || null, area: v.area || null, address: v.address || null, notes: v.notes || null }
     try {
       if (isNew) await donorService.create(body)
       else await donorService.update((donor as Donor).id, body)
@@ -245,6 +250,14 @@ export function DonorFormDialog({ donor, onClose }: { donor: Donor | 'new' | nul
       <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2" noValidate>
         <Field label="Full name" required error={formState.errors.full_name?.message} className="sm:col-span-2">
           <Input autoFocus {...register('full_name')} aria-invalid={!!formState.errors.full_name} />
+        </Field>
+        <Field
+          label="Official name"
+          hint="Full name with surname, as on receipts and WhatsApp messages, e.g. Yerram Bhaskar Reddy. Leave empty to use the name above."
+          error={formState.errors.official_name?.message}
+          className="sm:col-span-2"
+        >
+          <Input {...register('official_name')} placeholder="Surname + first name" />
         </Field>
         <Field label="Phone" error={formState.errors.phone?.message}>
           <Input inputMode="tel" {...register('phone')} />

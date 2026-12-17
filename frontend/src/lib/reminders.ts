@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useFetch } from '@/hooks/useFetch'
 import { nextYearOf } from '@/lib/festivalYears'
@@ -95,6 +95,57 @@ export function useReminders() {
   }, [reminders])
 
   return { events: events ?? [], reminders, reload }
+}
+
+// ---------------------------------------------------------------- read / unread
+// Which reminders the person has opened, per user, on this device. A reminder
+// is new again when its day changes ("In 3 days" → "Tomorrow" → "Today").
+const SEEN_MAX = 200
+const seenListeners = new Set<() => void>()
+const seenStorageKey = (userId: string) => `vf-seen-reminders:${userId}`
+const seenId = (r: Pick<Reminder, 'id' | 'daysLeft'>) => `${r.id}|${r.daysLeft}`
+
+function readSeen(userId: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(seenStorageKey(userId)) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeSeen(userId: string, ids: string[]) {
+  const all = [...new Set([...readSeen(userId), ...ids])].slice(-SEEN_MAX)
+  try {
+    localStorage.setItem(seenStorageKey(userId), JSON.stringify(all))
+  } catch {
+    /* storage full or blocked: the count just won't remember */
+  }
+  seenListeners.forEach((l) => l())
+}
+
+/** Unread reminders, and marking them read (one, or all shown). */
+export function useReminderReads(reminders: Reminder[]) {
+  const { me } = useAuth()
+  const userId = me?.user.id ?? ''
+  const raw = useSyncExternalStore(
+    (l) => {
+      seenListeners.add(l)
+      const onStorage = (e: StorageEvent) => e.key === seenStorageKey(userId) && l() // other tabs
+      window.addEventListener('storage', onStorage)
+      return () => {
+        seenListeners.delete(l)
+        window.removeEventListener('storage', onStorage)
+      }
+    },
+    () => (userId ? localStorage.getItem(seenStorageKey(userId)) ?? '' : ''),
+    () => '',
+  )
+  const seen = useMemo(() => new Set(userId ? readSeen(userId) : []), [raw, userId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const isUnread = useCallback((r: Reminder) => !seen.has(seenId(r)), [seen])
+  const markRead = useCallback((r: Reminder) => userId && writeSeen(userId, [seenId(r)]), [userId])
+  const markAllRead = useCallback(() => userId && writeSeen(userId, reminders.map(seenId)), [userId, reminders])
+  return { unread: reminders.filter(isUnread).length, isUnread, markRead, markAllRead }
 }
 
 export function notificationsSupported() {

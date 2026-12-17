@@ -7,6 +7,8 @@ export interface Donor {
   id: string
   festival_id: string
   full_name: string
+  /** Full name with surname for receipts and WhatsApp messages; empty → full_name. */
+  official_name?: string | null
   phone: string | null
   email: string | null
   address: string | null
@@ -40,7 +42,7 @@ export interface Collection {
   rejection_reason: string | null
   notes: string | null
   created_at: string
-  donor?: Pick<Donor, 'id' | 'full_name' | 'phone' | 'area'>
+  donor?: Pick<Donor, 'id' | 'full_name' | 'official_name' | 'phone' | 'area'>
   collector?: { id: string; full_name: string } | null
   verifier?: { id: string; full_name: string } | null
   receipt?: Receipt | null
@@ -50,6 +52,7 @@ export interface Collection {
 
 export interface DonorInput {
   full_name: string
+  official_name?: string | null
   phone?: string | null
   email?: string | null
   address?: string | null
