@@ -6,7 +6,7 @@ import { useFetch } from './useFetch'
 
 export function useDashboard() {
   const { festival } = useAuth()
-  const query = useFetch(() => dashboardService.get(), [])
+  const query = useFetch(() => dashboardService.get(), [], { cacheKey: 'dashboard' })
   // After the festival has ended, show its final 30 days instead of an empty "last 30 days".
   const endDate = seriesEndDate(festival?.end_date)
   const flow = useMemo(() => {

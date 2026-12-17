@@ -8,6 +8,7 @@
  * Data persists in localStorage.
  */
 import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import { DEMO_MODE } from '@/lib/config'
 import { buildSeed, DEMO_USERS } from './seed'
 
@@ -509,7 +510,6 @@ function paginate<T>(rows: T[], q: URLSearchParams, defaultSize = 20) {
   const size = Math.min(1000, Math.max(1, Number(q.get('page_size') ?? defaultSize)))
   return { items: rows.slice((page - 1) * size, page * size), total: rows.length, page, page_size: size }
 }
-const like = (value: unknown, term: string) => String(value ?? '').toLowerCase().includes(term.toLowerCase())
 const byNewest = (a: Row, b: Row) => String(b.created_at).localeCompare(String(a.created_at))
 
 function inRange(date: string, q: URLSearchParams) {
@@ -848,7 +848,7 @@ route('GET', '/donors', ({ fid, q }) => {
     recent: (a, b) => String(b.last_collected_on ?? '').localeCompare(String(a.last_collected_on ?? '')) || byName(a, b),
   }
   const rows = db.donors
-    .filter((d) => d.festival_id === fid && (!term || like(d.full_name, term) || like(d.phone, term) || like(d.area, term) || like(d.email, term)) && (!area || d.area === area))
+    .filter((d) => d.festival_id === fid && matchesSearch(parseSearch(term), { text: [d.full_name, d.area, d.email, d.phone], phones: [d.phone] }) && (!area || d.area === area))
     .map(donorSummary)
     .filter((d) => !given || d.has_given === (given === 'yes'))
     .sort(sorts[sort] ?? byName)
@@ -896,7 +896,7 @@ route('GET', '/collections', ({ fid, q }) => {
     .filter((c) => !q.get('donor_id') || c.donor_id === q.get('donor_id'))
     .filter((c) => inRange(c.collected_on, q))
     .map((c) => enrichCollection(c) as Row)
-    .filter((c) => !term || like(c.donor?.full_name, term) || like(c.reference, term))
+    .filter((c) => matchesSearch(parseSearch(term), { text: [c.donor?.full_name, c.donor?.area, c.reference, c.notes], phones: [c.donor?.phone], amountPaise: c.amount_paise }))
     .sort(byNewest)
   return paginate(rows, q)
 })
@@ -918,7 +918,7 @@ route('POST', '/collections', ({ fid, body, idem }) => {
 }, { perm: 'collections.create' })
 route('GET', '/collections/receipts', ({ fid, q }) => {
   const term = q.get('search')?.trim()
-  return paginate(db.receipts.filter((r) => r.festival_id === fid && (!term || like(r.donor_name, term) || like(r.receipt_no, term))).sort((a, b) => b.issued_at.localeCompare(a.issued_at)), q)
+  return paginate(db.receipts.filter((r) => r.festival_id === fid && matchesSearch(parseSearch(term), { text: [r.donor_name, r.receipt_no], amountPaise: r.amount_paise })).sort((a, b) => b.issued_at.localeCompare(a.issued_at)), q)
 })
 route('GET', '/collections/receipts/:id', ({ fid, params }) => {
   const r = db.receipts.find((x) => x.id === params[0] && x.festival_id === fid) ?? fail(404, 'not_found', 'Receipt not found')
@@ -1062,7 +1062,7 @@ route('GET', '/expenses', ({ fid, q }) => {
   const term = q.get('search')?.trim()
   return paginate(db.expenses
     .filter((e) => e.festival_id === fid && (!q.get('status') || e.status === q.get('status')) && (!q.get('category_id') || e.category_id === q.get('category_id')))
-    .filter((e) => !term || like(e.title, term) || like(e.vendor, term) || like(e.reference, term))
+    .filter((e) => matchesSearch(parseSearch(term), { text: [e.title, e.vendor, e.reference, e.description], amountPaise: e.amount_paise }))
     .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || byNewest(a, b))
     .map((e) => expenseView(e)), q)
 })
@@ -1156,7 +1156,7 @@ route('GET', '/transactions', ({ fid, q }) => {
   const term = q.get('search')?.trim()
   return paginate(db.transactions
     .filter((t) => t.festival_id === fid && (!q.get('direction') || t.direction === q.get('direction')) && (!q.get('source_type') || t.source_type === q.get('source_type')))
-    .filter((t) => inRange(t.transaction_date, q) && (!term || like(t.description, term) || like(t.reference, term)))
+    .filter((t) => inRange(t.transaction_date, q) && matchesSearch(parseSearch(term), { text: [t.description, t.reference], amountPaise: t.amount_paise }))
     .sort(byNewest).map(txView), q, 25)
 })
 route('GET', '/transactions/balance', ({ fid }) => balanceOf(fid))
@@ -1469,6 +1469,53 @@ route('GET', '/audit-logs', ({ fid, q }) => {
     .map((a) => ({ ...a, actor: a.actor_id ? (() => { const u = db.users.find((x) => x.id === a.actor_id); return u ? { id: u.id, full_name: u.full_name, email: u.email } : null })() : null }))
   return paginate(rows, q, 30)
 }, { perm: 'audit.view' })
+
+// bulk: one request, each row through its single-row route (like the API) --------
+function bulkEach(ctx: Ctx, ids: unknown, each: (id: string) => [string, string, any]) {
+  need(Array.isArray(ids) && ids.length > 0 && ids.length <= 200, 'Send between 1 and 200 ids')
+  need(new Set(ids as string[]).size === (ids as string[]).length, 'The same row is listed twice')
+  const done: string[] = []
+  const failed: { id: string; error: string }[] = []
+  for (const id of ids as string[]) {
+    const [method, path, body] = each(id)
+    const r = routes.find((x) => x.method === method && x.pattern.test(path))!
+    const snapshot = JSON.stringify(db)
+    try {
+      if (r.perm && !(ctx.perms.includes('*') || ctx.perms.includes(r.perm))) fail(403, 'permission_denied', `Your role cannot perform: ${r.perm}`)
+      r.handler({ ...ctx, body, params: path.match(r.pattern)!.slice(1) })
+      done.push(id)
+    } catch (e) {
+      db = JSON.parse(snapshot)
+      failed.push({ id, error: e instanceof ApiFail ? e.message : 'Could not be changed' })
+    }
+  }
+  return { done, failed }
+}
+route('POST', '/collections/bulk-status', (ctx) =>
+  bulkEach(ctx, ctx.body.ids, (id) => ['PATCH', `/collections/${id}`, { status: ctx.body.status, reason: ctx.body.reason }]),
+{ perm: 'collections.create' })
+route('POST', '/expenses/bulk', (ctx) => {
+  const b = ctx.body
+  const today = new Date().toISOString().slice(0, 10)
+  return bulkEach(ctx, b.ids, (id) => {
+    switch (b.action) {
+      case 'approve': return ['POST', `/expenses/${id}/decision`, { decision: 'approved', remarks: 'Approved' }]
+      case 'pending': return ['POST', `/expenses/${id}/reopen`, {}]
+      case 'reverse': return ['POST', `/expenses/${id}/reverse`, { reason: b.reason }]
+      case 'reject': {
+        const e = findExpense(id, ctx.fid)
+        if (e.status === 'approved') patch('expenses', 'expenses', e, { status: 'pending', approved_by: null, approved_at: null, rejection_reason: null })
+        return ['POST', `/expenses/${id}/decision`, { decision: 'rejected', remarks: b.reason }]
+      }
+      default: {
+        const e = findExpense(id, ctx.fid)
+        const own = String(e.expense_date ?? '').slice(0, 10)
+        const paidOn = b.own_date ? (own && own < today ? own : today) : b.paid_on ?? null
+        return ['POST', `/expenses/${id}/pay`, { payment_mode: b.payment_mode, payment_reference: b.payment_reference, paid_on: paidOn }]
+      }
+    }
+  })
+})
 
 // ------------------------------------------------------------------ axios adapter
 function handle(method: string, url: string, headers: Record<string, string>, body: any) {

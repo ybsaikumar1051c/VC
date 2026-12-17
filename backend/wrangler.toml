@@ -12,6 +12,13 @@ main = "src/worker.py"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["python_workers"]
 
+# Run the API next to the database (Supabase, AWS Mumbai) instead of wherever a
+# request lands: from India, Cloudflare often routes to Europe, and then every
+# database call crossed continents. One trip from the phone, then fast DB calls.
+[placement]
+mode = "targeted"
+region = "aws:ap-south-1"
+
 [vars]
 ENVIRONMENT = "production"
 # Comma-separated list of allowed frontend origins

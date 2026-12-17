@@ -91,17 +91,36 @@ export function BulkBar<T extends { id: string }>({
  * Apply one change to many rows, one at a time (each goes through the same
  * rules and ledger entries as a single change). Reports how many worked.
  */
-export async function runBulk<T>(rows: T[], apply: (row: T) => Promise<unknown>, done: (ok: number) => string, onProgress?: (n: number) => void) {
+export interface BulkResult {
+  done: string[]
+  failed: { id: string; error: string }[]
+}
+
+/** Rows per request: big enough to be quick, small enough to show progress. */
+const BULK_CHUNK = 50
+
+/**
+ * Apply one change to many rows with a few large requests (the server changes
+ * each row and sends one summary notification), instead of one request per row.
+ */
+export async function runBulk<T extends { id: string }>(
+  rows: T[],
+  send: (ids: string[]) => Promise<BulkResult>,
+  done: (ok: number) => string,
+  onProgress?: (n: number) => void,
+) {
   let ok = 0
   const failures: string[] = []
-  for (const [i, row] of rows.entries()) {
+  for (let i = 0; i < rows.length; i += BULK_CHUNK) {
+    const ids = rows.slice(i, i + BULK_CHUNK).map((r) => r.id)
     try {
-      await apply(row)
-      ok++
+      const result = await send(ids)
+      ok += result.done.length
+      failures.push(...result.failed.map((f) => f.error))
     } catch (e) {
-      failures.push(errorMessage(e))
+      failures.push(...ids.map(() => errorMessage(e)))
     }
-    onProgress?.(i + 1)
+    onProgress?.(Math.min(i + BULK_CHUNK, rows.length))
   }
   if (ok) toast.success(done(ok), failures.length ? { description: `${failures.length} could not be changed: ${failures[0]}` } : undefined)
   else if (failures.length) toast.error(`None could be changed: ${failures[0]}`)

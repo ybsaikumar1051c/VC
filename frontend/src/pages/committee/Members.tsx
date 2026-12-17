@@ -57,7 +57,7 @@ export function CommitteeTabs() {
 export default function Members() {
   const { me, can } = useAuth()
   const canManage = can('members.manage')
-  const { data, loading, error, reload, setData } = useFetch(() => memberService.list(), [])
+  const { data, loading, error, reload, setData } = useFetch(() => memberService.list(), [], { cacheKey: 'members' })
   const [inviting, setInviting] = useState(false)
   const [toggling, setToggling] = useState<FestivalMember | null>(null)
   const canAddDonor = can('donors.manage')

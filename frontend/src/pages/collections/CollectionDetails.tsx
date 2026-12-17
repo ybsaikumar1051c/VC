@@ -25,7 +25,7 @@ import { chandhaTemplate, chandhaVars } from '@/lib/messageVars'
 export default function CollectionDetails() {
   const { id = '' } = useParams()
   const { can, festival } = useAuth()
-  const { data: c, loading, error, reload } = useFetch(() => collectionService.get(id), [id])
+  const { data: c, loading, error, reload } = useFetch(() => collectionService.get(id), [id], { cacheKey: 'collection' })
 
   if (loading && !c) return <Loader />
   if (error || !c) return <ErrorState message={error ?? 'Not found'} onRetry={reload} />

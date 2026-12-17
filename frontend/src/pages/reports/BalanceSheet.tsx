@@ -18,7 +18,7 @@ import { formatDate } from '@/utils/date'
 
 export default function BalanceSheet() {
   const { festival, can } = useAuth()
-  const { data, loading, error, reload } = useFetch(() => reportService.balanceSheet(), [])
+  const { data, loading, error, reload } = useFetch(() => reportService.balanceSheet(), [], { cacheKey: 'balance-sheet' })
 
   if (loading && !data) return <Loader />
   if (error || !data) return <ErrorState message={error ?? 'No data'} onRetry={reload} />

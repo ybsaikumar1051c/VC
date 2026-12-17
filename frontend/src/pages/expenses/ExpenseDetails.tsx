@@ -27,7 +27,7 @@ import { CategoryChip } from './Expenses'
 export default function ExpenseDetails() {
   const { id = '' } = useParams()
   const { can, me, festival } = useAuth()
-  const { data: e, loading, error, reload } = useFetch(() => expenseService.get(id), [id])
+  const { data: e, loading, error, reload } = useFetch(() => expenseService.get(id), [id], { cacheKey: 'expense' })
   const [rejectOpen, setRejectOpen] = useState(false)
   const [approveOpen, setApproveOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)

@@ -25,6 +25,7 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: 'name', label: 'Name' },
   { key: 'amount', label: 'Amount' },
   { key: 'festival', label: 'Festival' },
+  { key: 'committee', label: 'Committee' },
   { key: 'receipt', label: 'Receipt no.' },
   { key: 'item', label: 'Auction item' },
   { key: 'bid', label: 'Bid' },
@@ -78,8 +79,16 @@ export function templateText(festival: Festival | null | undefined, key: Templat
   return messageSettings(festival)[key] || DEFAULT_TEMPLATES.en[key]
 }
 
-export function defaultSignature(festival: Festival | null | undefined) {
+/** The committee's name (Festival settings), else "<festival> Committee". */
+export function committeeName(festival: Festival | null | undefined): string {
+  const name = festival?.committee_name?.trim()
+  if (name) return name
   return festival ? `${festival.name} Committee` : 'Festival Committee'
+}
+
+/** Messages end with "- <committee name>" unless the committee typed its own signature. */
+export function defaultSignature(festival: Festival | null | undefined) {
+  return committeeName(festival)
 }
 
 export type MessageVars = Partial<Record<string, string | null | undefined>>
@@ -107,7 +116,8 @@ export function baseVars(festival: Festival | null | undefined): MessageVars {
   const s = messageSettings(festival)
   return {
     festival: festival?.name ?? 'the festival',
-    signature: s.signature || defaultSignature(festival),
+    committee: committeeName(festival),
+    signature: s.signature?.trim() || defaultSignature(festival),
     upi: s.upi_id || '',
   }
 }

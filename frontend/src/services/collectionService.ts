@@ -1,3 +1,4 @@
+import type { BulkResult } from '@/components/common/BulkBar'
 import type { Collection, CollectionInput, CollectionStatus } from '@/types/collection'
 import type { Receipt } from '@/types/transaction'
 import type { Page, PaymentMode } from '@/types/user'
@@ -19,6 +20,9 @@ export const collectionService = {
   get: (id: string) => http.get<Collection>(`/collections/${id}`),
   create: (body: CollectionInput, idempotencyKey: string) => http.post<Collection>('/collections', body, withIdempotency(idempotencyKey)),
   /** Collected ('received') / pending / cancelled, or a corrected amount. */
+  /** Collected / Pending / Cancelled for many entries in one request (at most 200). */
+  bulkStatus: (ids: string[], status: 'received' | 'pending' | 'cancelled', reason?: string) =>
+    http.post<BulkResult>('/collections/bulk-status', { ids, status, ...(reason ? { reason } : {}) }),
   update: (id: string, body: { status?: 'received' | 'pending' | 'cancelled'; amount_paise?: number; reason?: string }) =>
     http.patch<Collection>(`/collections/${id}`, body),
   verify: (id: string) => http.post<Collection>(`/collections/${id}/verify`),

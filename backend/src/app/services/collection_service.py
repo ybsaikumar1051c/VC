@@ -8,9 +8,10 @@ from app.core.dependencies import FestivalContext, validate_uuid
 from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.permissions import Permission
 from app.database.supabase_client import SupabaseClient
-from app.schemas.collection import CollectionCreate, CollectionUpdate, DonorCreate, DonorUpdate
+from app.schemas.collection import CollectionBulkStatus, CollectionCreate, CollectionUpdate, DonorCreate, DonorUpdate
 from app.schemas.common import Page
-from app.services._query import page_of, safe_search
+from app.services import bulk
+from app.services._query import add_conditions, page_of, parse_search, word_groups
 from app.utils.dates import today_ist
 from app.utils.reference import make_reference
 
@@ -47,9 +48,9 @@ async def list_donors(
         "select": "*",
         "order": DONOR_SORTS.get(sort, DONOR_SORTS["name"]),
     }
-    term = safe_search(search)
-    if term:
-        params["or"] = f"(full_name.ilike.*{term}*,phone.ilike.*{term}*,area.ilike.*{term}*,email.ilike.*{term}*)"
+    s = parse_search(search)
+    if s:
+        add_conditions(params, word_groups(s, ["full_name", "phone", "area", "email"], phone_column="phone"))
     if area:
         params["area"] = f"eq.{area}"
     if given == "yes":
@@ -135,12 +136,15 @@ async def list_collections(
         params["collected_on"] = f"gte.{date_from}"
     elif date_to:
         params["collected_on"] = f"lte.{date_to}"
-    term = safe_search(search)
-    if term:
-        if term.upper().startswith("CH-"):
-            params["reference"] = f"ilike.*{term}*"
-        else:
-            params["donor.full_name"] = f"ilike.*{term}*"
+    s = parse_search(search)
+    if s:
+        # Donor name / phone / area live on donors: find those donors first.
+        donor_params: dict[str, str] = {"festival_id": f"eq.{ctx.festival_id}", "select": "id"}
+        add_conditions(donor_params, word_groups(s, ["full_name", "area"], phone_column="phone"))
+        donors, _ = await db.select("donors", ctx.token, donor_params, limit=500)
+        extra = [f"donor_id.in.({','.join(d['id'] for d in donors)})"] if donors else []
+        conditions = word_groups(s, ["reference", "notes"], amount_column="amount_paise", extra=extra)
+        add_conditions(params, conditions)
     rows, total = await db.select("collections", ctx.token, params, count=True, offset=(page - 1) * page_size, limit=page_size)
     return page_of(rows, total, page, page_size)
 
@@ -238,6 +242,31 @@ async def update_collection(db: SupabaseClient, ctx: FestivalContext, collection
         {"p_collection": collection_id, "p_status": payload.status, "p_amount_paise": payload.amount_paise, "p_reason": payload.reason},
     )
     return await get_collection(db, ctx, collection_id)
+
+
+async def bulk_status(db: SupabaseClient, ctx: FestivalContext, payload: CollectionBulkStatus) -> dict[str, Any]:
+    """Collected / Pending / Cancelled for many Chandha entries in one request.
+
+    Each goes through the same database function as a single change. Collected
+    ones are done in list order, so their receipt numbers follow the list.
+    """
+    for collection_id in payload.ids:
+        validate_uuid(collection_id)
+    rows, _ = await db.select(
+        "collections", ctx.token, {"id": f"in.({','.join(payload.ids)})", "festival_id": f"eq.{ctx.festival_id}", "select": "id,status"}
+    )
+    by_id = {r["id"]: r for r in rows}
+    rows = [by_id[i] for i in payload.ids if i in by_id]
+
+    async def apply(row: dict[str, Any]) -> None:
+        await db.rpc(
+            "update_collection",
+            ctx.token,
+            {"p_collection": row["id"], "p_status": payload.status, "p_amount_paise": None, "p_reason": payload.reason},
+        )
+
+    done, failed = await bulk.run_each(rows, apply, concurrency=1 if payload.status == "received" else bulk.CONCURRENCY)
+    return {"done": [r["id"] for r in done], "failed": bulk.missing(payload.ids, rows, "Chandha") + failed}
 
 
 async def reject_collection(db: SupabaseClient, ctx: FestivalContext, collection_id: str, reason: str) -> dict[str, Any]:

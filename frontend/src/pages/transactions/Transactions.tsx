@@ -43,8 +43,8 @@ export default function Transactions() {
   const q = useDebounced(search)
   const filters = { direction, source_type: source, search: q, date_from: from, date_to: to }
   const { page, setPage, pageSize, setPageSize } = usePagination(JSON.stringify(filters), 'ledger', 20)
-  const balance = useFetch(() => dashboardService.balance(), [])
-  const { data, loading, error, refreshing, reload } = useFetch(() => transactionService.list({ ...filters, page, page_size: pageSize }), [direction, source, q, from, to, page, pageSize])
+  const balance = useFetch(() => dashboardService.balance(), [], { cacheKey: 'balance' })
+  const { data, loading, error, refreshing, reload } = useFetch(() => transactionService.list({ ...filters, page, page_size: pageSize }), [direction, source, q, from, to, page, pageSize], { cacheKey: 'ledger' })
 
   async function fetchAll() {
     return fetchAllPages<Transaction>((p, size) => transactionService.list({ ...filters, page: p, page_size: size }))
@@ -202,7 +202,7 @@ export default function Transactions() {
           ]}
         />
         <div className="flex flex-wrap gap-2">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search description or reference" />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search description, reference or amount" />
           <Select
             value={source}
             onValueChange={(v) => setSource(v as SourceType | '')}

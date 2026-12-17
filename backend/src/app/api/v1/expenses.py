@@ -10,6 +10,7 @@ from app.database.supabase_client import SupabaseClient
 from app.schemas.expense import (
     CategoryCreate,
     CategoryUpdate,
+    ExpenseBulk,
     ExpenseCreate,
     ExpenseDecision,
     ExpensePayment,
@@ -50,6 +51,25 @@ async def create_expense(
     db: SupabaseClient = Depends(get_db),
 ):
     return await expense_service.create_expense(db, ctx, payload, idempotency_key)
+
+
+# What each bulk action needs: the same permission as the single-bill endpoint.
+_BULK_NEEDS = {
+    "approve": (Permission.EXPENSES_APPROVE,),
+    "reject": (Permission.EXPENSES_APPROVE,),
+    "pending": (Permission.EXPENSES_CREATE,),
+    "pay": (Permission.EXPENSES_PAY,),
+    "reverse": (Permission.TRANSACTIONS_REVERSE,),
+}
+
+
+@router.post("/bulk")
+async def bulk_change(payload: ExpenseBulk, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
+    """Change the status of many bills at once. Returns which were done and which failed (and why)."""
+    for permission in _BULK_NEEDS[payload.action]:
+        if not ctx.can(permission):
+            raise PermissionDeniedError(f"Your role ({ctx.role_code}) cannot perform: {permission.value}")
+    return await expense_service.bulk_change(db, ctx, payload)
 
 
 @router.get("/categories")

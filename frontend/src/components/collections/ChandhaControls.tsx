@@ -230,7 +230,7 @@ export function ChandhaBulkActions({ rows, onDone }: { rows: Collection[]; onDon
         onConfirm={async () => {
           const t = target!
           const label = CHANDHA_STATES.find((s) => s.value === t)!.label
-          const { ok } = await runBulk(eligible, (r) => collectionService.update(r.id, { status: t }), (n) => `${n} Chandha marked ${label}`, setProgress)
+          const { ok } = await runBulk(eligible, (ids) => collectionService.bulkStatus(ids, t), (n) => `${n} Chandha marked ${label}`, setProgress)
           if (ok && t === 'received') celebrate()
           onDone()
         }}

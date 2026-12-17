@@ -69,6 +69,7 @@ export default function Donors() {
   const { data, loading, error, reload } = useFetch(
     () => donorService.list({ search: q, given: given || undefined, sort, page, page_size: pageSize }),
     [q, given, sort, page, pageSize],
+    { cacheKey: 'donors' },
   )
 
   const [exporting, setExporting] = useState(false)

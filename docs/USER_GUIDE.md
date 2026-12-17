@@ -134,6 +134,8 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 
 ## Tips
 
+- **Searching:** type words in any order ("reddy ramesh" finds Ramesh Reddy). Phone numbers work with or without spaces, +91 or a leading 0. An amount like `500`, `₹5,000` or `1,00,000` finds entries of exactly that amount.
+- **Signature on messages:** WhatsApp messages end with your committee name (Festival settings). Type your own in **Settings → General → Signature** to change it, and use `{committee}` anywhere in a message for the committee name.
 - Verify cash the same day it's handed over.
 - Use the donor's phone number so repeat donors are matched automatically.
 - Check **Pending verification** on the dashboard at the end of each day. It should reach zero before the immersion day.
@@ -148,6 +150,8 @@ For developers: Telugu text lives in `frontend/src/i18n/te.json` (English text �
 - **Resend invite / Send password reset link:** in Committee, open a member's ⋮ menu. Each email link works only once; an expired link opens the sign-in page with a message.
 
 ## Changing many at once (Chandha and Expenses)
+
+A change for many rows goes to the server in one go (up to 50 rows per request), and people get one summary notification instead of one per bill.
 
 - Tick the box on each row, or the box in the header to **select all on this page**. Once the page is selected, **Select all N** picks every record that matches the current tab, search and filters.
 - Use **Change status…** in the bar that appears. Chandha: Collected / Pending / Cancelled. Expenses: Approve, Mark paid, Back to approval, Reject, Reverse payment. The number next to each option is how many of the selected rows it applies to; the others are left as they are.

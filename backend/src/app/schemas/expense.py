@@ -74,6 +74,39 @@ class ExpensePayment(BaseModel):
         return v
 
 
+
+class ExpenseBulk(BaseModel):
+    """One status change for many bills (Expenses → select → Change status)."""
+
+    ids: list[str] = Field(min_length=1, max_length=200)
+    action: Literal["approve", "reject", "pending", "pay", "reverse"]
+    reason: str | None = Field(default=None, max_length=300)
+    payment_mode: PaymentMode | None = None
+    payment_reference: str | None = Field(default=None, max_length=80)
+    # pay: the day for every bill, or each bill's own date (never in the future) with own_date.
+    paid_on: date | None = None
+    own_date: bool = False
+
+    @field_validator("paid_on")
+    @classmethod
+    def _not_future(cls, v: date | None) -> date | None:
+        if v is not None and v > today_ist():
+            raise ValueError("The paid-on date cannot be in the future")
+        return v
+
+    @model_validator(mode="after")
+    def _needs(self) -> "ExpenseBulk":
+        if len(set(self.ids)) != len(self.ids):
+            raise ValueError("The same bill is listed twice")
+        if self.action == "reject" and not (self.reason or "").strip():
+            raise ValueError("A reason is required to reject bills")
+        if self.action == "reverse" and len((self.reason or "").strip()) < 3:
+            raise ValueError("A reason is required to reverse payments")
+        if self.action == "pay" and self.payment_mode is None:
+            raise ValueError("Choose how the bills were paid")
+        return self
+
+
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     color: str = Field(default="#f97316", pattern=r"^#[0-9a-fA-F]{6}$")

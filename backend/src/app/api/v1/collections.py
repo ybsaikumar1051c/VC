@@ -6,7 +6,7 @@ from app.core.dependencies import FestivalContext, get_festival_context, require
 from app.core.permissions import Permission
 from app.database.connection import get_db
 from app.database.supabase_client import SupabaseClient
-from app.schemas.collection import CollectionCreate, CollectionReject, CollectionUpdate
+from app.schemas.collection import CollectionBulkStatus, CollectionCreate, CollectionReject, CollectionUpdate
 from app.services import collection_service, receipt_service
 
 router = APIRouter(prefix="/collections", tags=["collections"])
@@ -61,6 +61,16 @@ async def get_receipt(receipt_id: str, ctx: FestivalContext = Depends(get_festiv
 @router.get("/{collection_id}")
 async def get_collection(collection_id: str, ctx: FestivalContext = Depends(get_festival_context), db: SupabaseClient = Depends(get_db)):
     return await collection_service.get_collection(db, ctx, collection_id)
+
+
+@router.post("/bulk-status")
+async def bulk_status(
+    payload: CollectionBulkStatus,
+    ctx: FestivalContext = Depends(require(Permission.COLLECTIONS_CREATE)),
+    db: SupabaseClient = Depends(get_db),
+):
+    """Change the status of many Chandha entries at once. Returns which were done and which failed (and why)."""
+    return await collection_service.bulk_status(db, ctx, payload)
 
 
 @router.patch("/{collection_id}")

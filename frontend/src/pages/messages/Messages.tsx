@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { matchesSearch, parseSearch } from '@/lib/search'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -125,8 +126,8 @@ export default function Messages() {
 
   const reachable = recipients.filter((r) => waNumber(r.phone))
   const noPhone = recipients.length - reachable.length
-  const term = search.trim().toLowerCase()
-  const shown = term ? reachable.filter((r) => r.name.toLowerCase().includes(term) || (r.phone ?? '').includes(term)) : reachable
+  const query = parseSearch(search)
+  const shown = query ? reachable.filter((r) => matchesSearch(query, { text: [r.name, r.note], phones: [r.phone] })) : reachable
   const selected = reachable.filter((r) => !unselected.has(r.key))
 
   // Sent ticks survive a refresh (per festival, message type and day).

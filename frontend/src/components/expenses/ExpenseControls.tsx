@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Ban, CheckCircle2, ChevronDown, Clock, Info, ListChecks, Loader2, Pencil, RotateCcw, Wallet, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { runBulk } from '@/components/common/BulkBar'
+import { runBulk, type BulkResult } from '@/components/common/BulkBar'
 import { celebrate } from '@/components/common/Celebration'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { AmountInput } from '@/components/forms/AmountInput'
@@ -167,13 +167,6 @@ export function defaultPaidOn(expenseDate: string | null | undefined, festivalEn
   const today = todayISO()
   if (festivalEnd && festivalEnd < today && expenseDate) return expenseDate.slice(0, 10) < today ? expenseDate.slice(0, 10) : today
   return today
-}
-
-/** A bill's own date as its paid-on day (never in the future). */
-function ownPaidOn(e: Expense): string {
-  const today = todayISO()
-  const d = e.expense_date?.slice(0, 10)
-  return d && d < today ? d : today
 }
 
 const schema = z.object({
@@ -355,8 +348,8 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
   const skipped = rows.length - eligible.length
   const note = `${skipped ? ` ${skipped} other selected bill${skipped === 1 ? '' : 's'} will be left as they are.` : ''}${progress ? ` Done ${progress} of ${eligible.length}…` : ''}`
 
-  async function run(apply: (e: Expense) => Promise<unknown>, verb: string) {
-    await runBulk(eligible, apply, (n) => `${n} bill${n === 1 ? '' : 's'} ${verb}`, setProgress)
+  async function run(send: (ids: string[]) => Promise<BulkResult>, verb: string) {
+    await runBulk(eligible, send, (n) => `${n} bill${n === 1 ? '' : 's'} ${verb}`, setProgress)
     setAction(null)
     onDone()
   }
@@ -391,8 +384,8 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
         confirmLabel={action === 'approve' ? 'Approve' : 'Back to approval'}
         onConfirm={() =>
           action === 'approve'
-            ? run((e) => expenseService.decide(e.id, 'approved', 'Approved'), 'approved')
-            : run((e) => expenseService.reopen(e.id), 'sent back to approval')
+            ? run((ids) => expenseService.bulk({ ids, action: 'approve' }), 'approved')
+            : run((ids) => expenseService.bulk({ ids, action: 'pending' }), 'sent back to approval')
         }
       />
       <ConfirmDialog
@@ -410,11 +403,8 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
         reasonPlaceholder={action === 'reject' ? 'e.g. Bill photos missing' : 'e.g. Paid twice, vendor refunded'}
         onConfirm={(reason) =>
           action === 'reject'
-            ? run(async (e) => {
-                if (e.status === 'approved') await expenseService.reopen(e.id)
-                await expenseService.decide(e.id, 'rejected', reason)
-              }, 'rejected')
-            : run((e) => expenseService.reverse(e.id, reason), 'reversed')
+            ? run((ids) => expenseService.bulk({ ids, action: 'reject', reason }), 'rejected')
+            : run((ids) => expenseService.bulk({ ids, action: 'reverse', reason }), 'reversed')
         }
       />
       <PaymentDialog
@@ -425,7 +415,9 @@ export function ExpenseBulkActions({ rows, onDone }: { rows: Expense[]; onDone: 
         title="Record bill payments"
         confirmLabel={`Mark ${eligible.length} paid`}
         paidOn={{ defaultDate: defaultPaidOn(null, null), ownDate: true, ownDateDefault: !!festival?.end_date && festival.end_date < todayISO() }}
-        onPay={(mode, ref, date) => run((e) => expenseService.pay(e.id, mode, ref, date === null ? ownPaidOn(e) : date), 'paid')}
+        onPay={(mode, ref, date) =>
+          run((ids) => expenseService.bulk({ ids, action: 'pay', payment_mode: mode, payment_reference: ref || null, ...(date === null ? { own_date: true } : { paid_on: date }) }), 'paid')
+        }
       />
     </>
   )

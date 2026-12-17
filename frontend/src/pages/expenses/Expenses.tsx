@@ -45,10 +45,11 @@ export default function Expenses() {
   const { page, setPage, pageSize, setPageSize } = usePagination(`${status}|${category}|${q}`, 'expenses')
   const { can } = usePermissions()
 
-  const categories = useFetch(() => expenseService.categories(), [])
+  const categories = useFetch(() => expenseService.categories(), [], { cacheKey: 'categories' })
   const { data, loading, error, refreshing, reload } = useFetch(
     () => expenseService.list({ status, category_id: category, search: q, page, page_size: pageSize }),
     [status, category, q, page, pageSize],
+    { cacheKey: 'expenses' },
   )
   // Bulk selection: kept across pages, cleared when the filters change.
   const canBulk = can('expenses.approve') || can('expenses.pay') || can('transactions.reverse')
@@ -129,7 +130,7 @@ export default function Expenses() {
           ]}
         />
         <div className="flex gap-2">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search title, vendor, EX-…" />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search title, vendor, amount or EX-…" />
           <Select
             value={category}
             onValueChange={setCategory}

@@ -51,6 +51,7 @@ export default function Chandha() {
   const { data, loading, error, refreshing, reload } = useFetch(
     () => collectionService.list({ status, payment_mode: mode, search: q, page, page_size: pageSize }),
     [status, mode, q, page, pageSize],
+    { cacheKey: 'chandha' },
   )
   // Bulk selection: kept across pages, cleared when the filters change.
   const [selected, setSelected] = useState<Map<string, Collection>>(new Map())
@@ -141,7 +142,7 @@ export default function Chandha() {
           options={STATUS_TABS}
         />
         <div className="flex gap-2">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search donor or CH- reference" />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search name, phone, amount or CH-…" />
           <Select
             value={mode}
             onValueChange={(v) => setMode(v as PaymentMode | '')}

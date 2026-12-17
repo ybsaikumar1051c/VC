@@ -18,7 +18,7 @@ const REPORTS = [
 ]
 
 export default function Reports() {
-  const { data, loading, error, reload } = useFetch(() => reportService.balanceSheet(), [])
+  const { data, loading, error, reload } = useFetch(() => reportService.balanceSheet(), [], { cacheKey: 'balance-sheet' })
   return (
     <Page>
       <PageHeader title="Reports" description="Share-ready financial reports, calculated from the ledger. Export any of them to PDF." />

@@ -31,7 +31,7 @@ export default function LadduAuction() {
   const [status, setStatus] = useState<AuctionStatus | ''>('')
   const [creating, setCreating] = useState(false)
   const { can } = usePermissions()
-  const { data, loading, error, reload } = useFetch(() => auctionService.list({ status, page_size: 50 }), [status])
+  const { data, loading, error, reload } = useFetch(() => auctionService.list({ status, page_size: 50 }), [status], { cacheKey: 'auctions' })
 
   return (
     <Page>

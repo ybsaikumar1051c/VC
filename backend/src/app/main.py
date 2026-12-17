@@ -8,6 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import auctions, auth, collections, dashboard, donors, events, expenses, imports, members, push, reports, settings, transactions, uploads
+from app.core.background import RunDeferred
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.http import IS_WORKERS
@@ -47,6 +48,8 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Festival-Id", "Idempotency-Key"],
     )
     app.add_middleware(DropEmptyQueryParams)
+    # Outermost: push notifications and other deferred work run after the response is sent.
+    app.add_middleware(RunDeferred)
     register_exception_handlers(app)
 
     api = APIRouter(prefix="/api/v1")

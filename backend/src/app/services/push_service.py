@@ -9,8 +9,12 @@ import asyncio
 import logging
 from typing import Any, Iterable
 
+import httpx
+
+from app.core import background
 from app.core.config import get_settings
 from app.core.dependencies import FestivalContext
+from app.core.http import http_client
 from app.core.exceptions import AppError
 from app.core.security import CurrentUser
 from app.database.supabase_client import SupabaseClient
@@ -91,18 +95,38 @@ async def notify(
     permission: str | None = None,
     users: Iterable[str | None] = (),
 ) -> int:
-    """Tell members with `permission` and/or the given users (never the person acting). Returns devices reached."""
+    """Tell members with `permission` and/or the given users (never the person acting).
+
+    During a request this only queues the work: it runs after the response is
+    sent (returns 0). Outside a request it sends at once and returns the
+    number of devices reached.
+    """
     if not get_settings().push_enabled:
         return 0
     targets = [u for u in users if u and u != ctx.user.id]
     if not permission and not targets:
         return 0
+    message = {"title": title, "body": body[:180], "url": url, "tag": tag}
+
+    async def later() -> None:
+        # The request's own connection is closed by now: use a fresh one.
+        if isinstance(db, SupabaseClient):
+            async with http_client(timeout=httpx.Timeout(10.0, connect=5.0)) as http:
+                await _deliver(SupabaseClient(db.settings, http), ctx, message, permission, targets)
+        else:
+            await _deliver(db, ctx, message, permission, targets)
+
+    if background.defer(later):
+        return 0
+    return await _deliver(db, ctx, message, permission, targets)
+
+
+async def _deliver(db: SupabaseClient, ctx: FestivalContext, message: dict[str, Any], permission: str | None, targets: list[str]) -> int:
     try:
         rows = await db.rpc("push_targets", ctx.token, {"p_festival": ctx.festival_id, "p_permission": permission, "p_users": targets})
         rows = rows if isinstance(rows, list) else []
         if not rows:
             return 0
-        message = {"title": title, "body": body[:180], "url": url, "tag": tag}
         sent, gone = await asyncio.wait_for(_send_all(rows, message), timeout=SEND_TIMEOUT)
         if gone:
             await db.rpc("drop_push_endpoints", ctx.token, {"p_festival": ctx.festival_id, "p_endpoints": gone})

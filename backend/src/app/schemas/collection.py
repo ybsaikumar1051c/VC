@@ -63,3 +63,17 @@ class CollectionUpdate(BaseModel):
 
 class CollectionReject(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
+
+
+class CollectionBulkStatus(BaseModel):
+    """One status change for many Chandha entries."""
+
+    ids: list[str] = Field(min_length=1, max_length=200)
+    status: Literal["received", "pending", "cancelled"]
+    reason: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def _unique(self):
+        if len(set(self.ids)) != len(self.ids):
+            raise ValueError("The same entry is listed twice")
+        return self

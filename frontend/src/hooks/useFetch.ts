@@ -9,17 +9,39 @@ export function notifyDataChanged() {
   window.dispatchEvent(new Event(DATA_CHANGED))
 }
 
+// Last result per page (opt-in with `cacheKey`), so going back to a page shows
+// it at once while fresh data loads. Kept in memory only, per signed-in user.
+const MAX_CACHED = 40
+const cache = new Map<string, unknown>()
+function remember(key: string, value: unknown) {
+  cache.delete(key)
+  cache.set(key, value)
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string)
+}
+
 /**
  * Minimal data-fetching hook: refetches when `deps` or the selected festival
  * change, and quietly in the background after any mutation. Stale responses
- * from earlier requests are ignored.
+ * from earlier requests are ignored. With `cacheKey` (unique per page/list),
+ * the last result for the same deps is shown at once and refreshed quietly.
  */
-export function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], opts: { enabled?: boolean } = {}) {
-  const { festivalId } = useAuth()
+export function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], opts: { enabled?: boolean; cacheKey?: string } = {}) {
+  const { festivalId, me } = useAuth()
   const enabled = opts.enabled ?? true
-  const [data, setData] = useState<T | null>(null)
+  const key = opts.cacheKey ? `${me?.user.id ?? ''}|${festivalId ?? ''}|${opts.cacheKey}|${JSON.stringify(deps)}` : null
+  const keyRef = useRef(key)
+  keyRef.current = key
+  const cached = key && cache.has(key) ? (cache.get(key) as T) : null
+  const [data, setDataState] = useState<T | null>(cached)
+  const setData: typeof setDataState = useCallback((value) => {
+    setDataState((prev) => {
+      const next = typeof value === 'function' ? (value as (p: T | null) => T | null)(prev) : value
+      if (keyRef.current && next !== null) remember(keyRef.current, next)
+      return next
+    })
+  }, [])
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(enabled)
+  const [loading, setLoading] = useState(enabled && cached === null)
   const [refreshing, setRefreshing] = useState(false)
   const requestId = useRef(0)
   const fetcherRef = useRef(fetcher)
@@ -29,7 +51,9 @@ export function useFetch<T>(fetcher: () => Promise<T>, deps: unknown[] = [], opt
     async (background = false) => {
       if (!enabled) return
       const id = ++requestId.current
-      if (background) setRefreshing(true)
+      const hit = keyRef.current && cache.has(keyRef.current)
+      if (hit) setDataState(cache.get(keyRef.current!) as T) // new filters seen before: show them at once
+      if (background || hit) setRefreshing(true)
       else setLoading(true)
       try {
         const result = await fetcherRef.current()
